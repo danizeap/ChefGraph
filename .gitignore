@@ -26,3 +26,8 @@ logs/
 Thumbs.db
 .idea/
 .vscode/
+
+# scratch/temporales de desarrollo
+_pt.txt
+_tmp_*
+_check_*
