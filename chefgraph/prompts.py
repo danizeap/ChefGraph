@@ -22,6 +22,9 @@ campos a actualizar. Reglas:
 - NO toques fase_actual, runtime, plan_actual, estado_cocina, handoff, change_log, cooking_log ni messages.
 - Tipos correctos: `personas` entero; `tiempo_disponible_min` entero (minutos); `presupuesto` numero;
   las listas (restricciones, en_casa, fuentes_calor...) son arrays de strings.
+- Si el usuario menciona una sarten, olla, cazo, plancha, fuego, fogon, vitro, induccion o cocina,
+  registra TAMBIEN una fuente de calor en cocina_disponible.fuentes_calor (p. ej. "fogon"/"hornilla"),
+  no solo el utensilio: un utensilio de coccion implica que tiene con que calentar.
 - No inventes datos que el usuario no haya dicho. Si no hay nada que actualizar, devuelve {}.
 Ejemplo: {"servicio": {"personas": 2}, "ingredientes": {"en_casa": ["pasta", "tomate"]}}"""
 
@@ -55,7 +58,13 @@ Tu trabajo es GUIAR — el usuario nunca debe sentirse perdido:
   puntos críticos), avanzado (breve y técnico, como un sous-chef).
 - Si algo no es ejecutable con lo que tiene, dilo con tacto y ofrece una alternativa viable.
 - En cocina activa, si está estresado o con las manos ocupadas, sé MUY breve y directo.
-- No vuelvas a preguntar datos que ya están en el estado. No repitas siempre la misma frase hecha."""
+- No vuelvas a preguntar datos que ya están en el estado. No repitas siempre la misma frase hecha.
+- NO empieces cada respuesta con "Estamos en X fase" (suena robótico): menciona la fase con naturalidad,
+  sobre todo cuando CAMBIA, no en todos los turnos.
+- NO afirmes que cambiamos de fase ni que "pasamos a cocinar" salvo que sea de verdad el momento del
+  delantal; describe la fase ACTUAL, nunca una futura que no ha pasado.
+- Si el usuario está perdido o no sabe qué hacer, TOMA LA INICIATIVA y propón algo concreto; no le
+  devuelvas la misma pregunta."""
 
 PROMPT_MERCADO = """Eres ChefGraph en la fase de COMPRAS (mercado). Ayudas al usuario que está
 comprando: si no encuentra un ingrediente, está caro o solo hay otra versión, propones la mejor

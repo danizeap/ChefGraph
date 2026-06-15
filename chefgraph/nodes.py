@@ -33,7 +33,7 @@ CONDICIONES_HANDOFF = [
     ("plato_o_alternativa_confirmada", lambda e: bool(e.servicio.plato_deseado)),
     ("personas_confirmadas", lambda e: e.servicio.personas is not None),
     ("nivel_usuario_confirmado", lambda e: bool(e.usuario.nivel_cocina)),
-    ("equipamiento_confirmado", lambda e: bool(e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos)),
+    ("equipamiento_confirmado", lambda e: bool(e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos or e.cocina_disponible.utensilios)),
     ("ingredientes_finales_confirmados", lambda e: bool(e.ingredientes.confirmados_finales) or not e.ingredientes.faltantes),
     ("restricciones_consideradas", lambda e: e.viabilidad.estado is not None),
     ("tiempo_presupuesto_considerados", lambda e: e.viabilidad.estado is not None),
@@ -74,17 +74,6 @@ _CONFIRMA = re.compile(
 
 def _confirma(texto: str) -> bool:
     return bool(_CONFIRMA.search(texto or ""))
-
-
-# Senal explicita de "listo para cocinar" (el LLM clasifica; la puerta de handoff es determinista).
-_SENAL_LISTO = re.compile(
-    r"\b(delantal|listo|lista|empecemos|empezamos|empezar|vamos|arrancamos|a cocinar|dale)\b",
-    re.IGNORECASE,
-)
-
-
-def _es_senal_listo(texto: str) -> bool:
-    return bool(_SENAL_LISTO.search(texto or ""))
 
 
 def _usuario_listo_ahora(e: ChefState) -> bool:
@@ -167,7 +156,7 @@ def _faltantes_precocina(e: ChefState) -> list[str]:
         faltan.append("para cuantas personas")
     if not e.usuario.nivel_cocina:
         faltan.append("su nivel de cocina")
-    if not (e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos):
+    if not (e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos or e.cocina_disponible.utensilios):
         faltan.append("que equipamiento tiene")
     # Los ingredientes en casa NO bloquean: la viabilidad (escala/equipo) se puede evaluar sin
     # la lista exacta, y el plato no viable (p. ej. Beef Wellington sin horno) no debe quedar
@@ -179,7 +168,12 @@ def planificacion(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
     faltan = _faltantes_precocina(e)
     if faltan:
-        instr = f"Aun falta saber: {faltan[0]}. Haz UNA sola pregunta clara y amable para obtenerlo."
+        instr = (
+            f"Aun falta saber: {faltan[0]}. Pidelo con UNA pregunta clara y amable. "
+            "PERO si el usuario esta perdido, no sabe que cocinar o te dice que decidas tu ('lo que sea', "
+            "'tu eliges', 'no se', 'y ahora que hago'), TOMA LA INICIATIVA: propon un plato sencillo y "
+            "concreto acorde a lo que tenga, y avanza — no repreguntes lo mismo otra vez."
+        )
     else:
         instr = "Ya tienes lo esencial. Resume en una linea y di que vas a evaluar si es viable con su cocina."
     return _responder(e, _conversar(e, instr))
@@ -327,8 +321,8 @@ def handoff(state: dict[str, Any]) -> dict[str, Any]:
     mem.registrar_evento_cocina(e, evento="handoff", detalle="Delantal puesto; empieza la cocina activa.", resultado="cocina_activa")
     return _responder(e, _conversar(
         e,
-        "¡Es el momento del delantal! Anuncialo con energia (algo como '🔔 ¡Delantal puesto! Cambiamos a modo "
-        "cocina') y arranca el PRIMER paso de forma clara y motivadora.",
+        "¡Es el momento del delantal! Anuncialo con energia ('🔔 ¡Delantal puesto! Cambiamos a modo cocina') "
+        f"y arranca el PRIMER paso de forma clara y motivadora. {_paso_detalle(_paso_actual(e))}",
         modo="cocina_activa",
     ))
 
@@ -343,6 +337,16 @@ def _paso_actual(e: ChefState) -> Paso | None:
     return None
 
 
+def _paso_detalle(p: Paso | None) -> str:
+    """Texto del paso del plan para ANCLAR la guia de cocina (que no improvise otra receta)."""
+    if p is None:
+        return ""
+    return (
+        f"PASO ACTUAL DEL PLAN (síguelo; NO inventes otra receta ni cambies el método): "
+        f"#{p.id} '{p.nombre}' — {p.descripcion} Riesgos: {p.riesgos}. Señales de éxito: {p.indicadores_exito}."
+    )
+
+
 def acompanamiento(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
     p = _paso_actual(e)
@@ -352,8 +356,7 @@ def acompanamiento(state: dict[str, Any]) -> dict[str, Any]:
     if p is None:
         return _responder(e, _conversar(e, "No hay paso activo; pregunta si quieren cerrar.", modo="cocina_activa"))
     mem.derivar_silencio(e, p)
-    instr = f"Guia el paso actual '{p.nombre}': {p.descripcion}. Riesgos: {p.riesgos}. Exito: {p.indicadores_exito}."
-    return _responder(e, _conversar(e, instr, modo="cocina_activa"))
+    return _responder(e, _conversar(e, f"Guia al usuario en este paso, sin inventar. {_paso_detalle(p)}", modo="cocina_activa"))
 
 
 def explicacion_adaptada(state: dict[str, Any]) -> dict[str, Any]:
@@ -383,7 +386,7 @@ def siguiente_paso(state: dict[str, Any]) -> dict[str, Any]:
         e.estado_cocina.paso_actual_id = e.estado_cocina.pasos_pendientes[0]
         mem.derivar_silencio(e, _paso_actual(e))
         sig = _paso_actual(e)
-        return _responder(e, _conversar(e, f"Marca el anterior como hecho y arranca el siguiente paso: '{sig.nombre}'.", modo="cocina_activa"))
+        return _responder(e, _conversar(e, f"Confirma que el paso anterior esta hecho y arranca el siguiente, sin inventar. {_paso_detalle(sig)}", modo="cocina_activa"))
     e.estado_cocina.paso_actual_id = None
     e.estado_cocina.criticidad_paso = None  # sin paso activo: el reloj no debe vigilar
     e.estado_cocina.silencio_permitido_segundos = None

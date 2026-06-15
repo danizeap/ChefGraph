@@ -118,10 +118,9 @@ async def ws(sock: WebSocket) -> None:
     tarea = asyncio.create_task(reloj())
     try:
         if reanudada:
-            await sock.send_json({"tipo": "sistema", "texto": "Reconectado: seguimos donde estábamos."})
+            await sock.send_json({"tipo": "sistema", "fase": cg.estado.fase_actual, "texto": "Reconectado: seguimos donde estábamos."})
         else:
             await sock.send_json({"tipo": "chef", "fase": cg.estado.fase_actual, "texto": WELCOME})
-            await sock.send_json({"tipo": "sistema", "texto": "(escribe \"demo\" para ver el check-in automático en ~5s)"})
         while True:
             try:
                 msg = await sock.receive_text()
