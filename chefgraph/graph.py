@@ -43,6 +43,7 @@ MANEJADORES = {
     "punto_no_retorno": nodes.punto_no_retorno,
     "confirmacion_critica": nodes.confirmacion_critica,
     "cierre": nodes.cierre,
+    "consulta_general": nodes.consulta_general,
 }
 
 

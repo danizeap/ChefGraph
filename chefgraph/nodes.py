@@ -20,6 +20,7 @@ from .prompts import (
     PROMPT_CONVERSACION,
     PROMPT_EXTRACTOR,
     PROMPT_PLAN,
+    PROMPT_QA,
     PROMPT_SNAPSHOT,
     PROMPT_VIABILIDAD,
 )
@@ -427,3 +428,21 @@ def cierre(state: dict[str, Any]) -> dict[str, Any]:
     mem.registrar_evento_cocina(e, evento="cierre", detalle="plato terminado", resultado="fin")
     cambios = [c.get("cambio") for c in e.change_log]
     return _responder(e, _conversar(e, f"Cierra con calidez: resume el plato terminado, los cambios hechos ({cambios}), 1-2 consejos finales y una mejora para la proxima vez.", modo="cocina_activa"))
+
+
+# --- Consulta general de cocina ("GPT para cocina") ---------------------------
+
+def consulta_general(state: dict[str, Any]) -> dict[str, Any]:
+    """Responde cualquier pregunta culinaria libre (info, historia, maridajes, sugerencias).
+
+    Disponible en cualquier fase. Usa hechos de la base de conocimiento si encajan, y por lo
+    demas el conocimiento general del modelo. No fuerza volver al flujo de planificacion.
+    """
+    e: ChefState = state["estado"]
+    pregunta = _ultimo_usuario(e)
+    ctx = kb.recuperar_contexto(plato=e.servicio.plato_deseado, tecnica=pregunta)
+    modo = "cocina_activa" if e.fase_actual == "cocina_activa" else "pre_cocina"
+    nivel = e.usuario.nivel_cocina or "intermedio"
+    plan = f" Plato/plan en curso: {e.servicio.plato_deseado}." if e.servicio.plato_deseado else ""
+    user = f"Nivel del usuario: {nivel}.{plan}\nPregunta: \"{pregunta}\"\n{ctx}"
+    return _responder(e, _cli().chat(PROMPT_QA, user, modo=modo, tag="qa"))

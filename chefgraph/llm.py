@@ -125,6 +125,8 @@ def _mock_responder(tag: str | None, system: str, user: str) -> str:
         return '{"next_node":"siguiente_paso","reason":"mock","urgency":"baja","updates":{}}'
     if tag == "snapshot":
         return '{"resumen":"Snapshot mock listo para cocinar."}'
+    if tag == "qa":
+        return "Con gusto, aqui va una respuesta de cocina. (consulta mock; configura OPENAI_API_KEY para el LLM real)."
     # conversacion / por defecto
     return "De acuerdo, sigamos. (respuesta mock; configura OPENAI_API_KEY para el LLM real)."
 

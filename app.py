@@ -69,6 +69,11 @@ ESCENARIOS: dict[str, list[str]] = {
         "Estoy cortando la cebolla, voy lento.",
         "Vale, ahora estoy sellando la carne.",
     ],
+    "qa": [
+        "dame 5 platos italianos faciles para un principiante total",
+        "de donde viene la carbonara y que lleva de verdad?",
+        "que vino marida bien con una pasta carbonara?",
+    ],
 }
 
 TITULOS = {
@@ -77,6 +82,7 @@ TITULOS = {
     "caso3": "Caso 3 — Escala/equipamiento (risotto para 10)",
     "caso4": "Caso 4 — Error durante la cocina (ajo quemado)",
     "caso5": "Caso 5 — Silencio simple vs silencio critico",
+    "qa": "Consulta libre — GPT para cocina (informacion y sugerencias)",
 }
 
 

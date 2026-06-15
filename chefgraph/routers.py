@@ -31,6 +31,7 @@ MAPA_PRE = {
     "confirmacion_final": "confirmacion_final",
     "snapshot_delantal": "handoff",
     "handoff": "handoff",
+    "consulta_general": "consulta_general",
 }
 
 MAPA_ACTIVA = {
@@ -43,6 +44,7 @@ MAPA_ACTIVA = {
     "punto_no_retorno": "punto_no_retorno",
     "confirmacion_critica": "confirmacion_critica",
     "cierre": "cierre",
+    "consulta_general": "consulta_general",
 }
 
 FALLBACK_PRE = "planificacion"

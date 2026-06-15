@@ -92,3 +92,14 @@ def test_F7_rescate_actualiza_logs():
     assert out["estado"].plan_actual.version == v0 + 1  # se versiono el cambio
     assert out["estado"].change_log  # cambio registrado
     assert out["estado"].cooking_log  # incidente registrado durante la cocina
+
+
+def test_consulta_general_responde():
+    from chefgraph.graph import MANEJADORES
+
+    assert "consulta_general" in MANEJADORES
+    e = nuevo_estado()
+    e.messages = [{"role": "user", "content": "dame 5 platos italianos faciles para un principiante"}]
+    out = nodes.consulta_general({"estado": e})
+    assert out["respuesta"]  # responde algo no vacio
+    assert e.messages[-1]["role"] == "assistant"  # queda registrado en la memoria

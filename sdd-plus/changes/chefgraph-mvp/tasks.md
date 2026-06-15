@@ -31,3 +31,6 @@
 - [x] `python scripts/sdd.py verify chefgraph-mvp` pasa correctamente
 - [x] El subagente `verifier` revisa el diff + tests + evidencia (PASS WITH OPEN QUESTIONS → hallazgos corregidos)
 - [x] Pulido de README/DRYDOCK + commit final
+
+## Mejoras post-MVP
+- [x] Capacidad "GPT para cocina": consulta libre / investigacion / sugerencias (`consulta_general`, spec `cooking-qa`)
