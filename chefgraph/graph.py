@@ -15,6 +15,7 @@ Resultado: muchos mas de 4 nodos y varias aristas condicionales (T3).
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Optional, TypedDict
 
 from langgraph.graph import END, StateGraph
@@ -52,6 +53,7 @@ class GraphState(TypedDict, total=False):
     mensaje: str
     respuesta: str
     next: str
+    evento: str
 
 
 def _elegir_router(state: GraphState) -> str:
@@ -98,9 +100,14 @@ class ChefGraph:
 
         self.grafo = construir_grafo()
         self.estado: ChefState = estado or nuevo_estado()
+        self._lock = threading.Lock()
 
     def turno(self, mensaje: str) -> str:
-        """Procesa un mensaje del usuario y devuelve la respuesta de ChefGraph."""
-        salida: dict[str, Any] = self.grafo.invoke({"estado": self.estado, "mensaje": mensaje})
-        self.estado = salida["estado"]
-        return salida.get("respuesta", "")
+        """Procesa un mensaje (o un evento de reloj) y devuelve la respuesta de ChefGraph.
+
+        Protegido con un lock: el reloj de fondo y la entrada del usuario pueden invocar a la vez.
+        """
+        with self._lock:
+            salida: dict[str, Any] = self.grafo.invoke({"estado": self.estado, "mensaje": mensaje})
+            self.estado = salida["estado"]
+            return salida.get("respuesta", "")

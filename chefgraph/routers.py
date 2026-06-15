@@ -53,6 +53,8 @@ FALLBACK_ACTIVA = "checkin_activo"  # rama segura que no avanza
 
 def router_pre(state: dict[str, Any]) -> dict[str, Any]:
     e = state["estado"]
+    if state.get("evento") == "silencio":
+        return {"estado": e, "next": FALLBACK_PRE}  # silencio fuera de cocina activa: no-op suave
     flags = (
         f"faltan_basicos={bool(_faltantes_precocina(e))}; "
         f"viabilidad_evaluada={e.viabilidad.estado is not None}; "
@@ -74,6 +76,13 @@ def router_pre(state: dict[str, Any]) -> dict[str, Any]:
 
 def router_activa(state: dict[str, Any]) -> dict[str, Any]:
     e = state["estado"]
+    if state.get("evento") == "silencio":
+        # Evento de reloj: decision DETERMINISTA por criticidad (sin gastar una llamada al LLM).
+        crit = (e.estado_cocina.criticidad_paso or "").lower()
+        p_act = _paso_actual(e)
+        if crit == "alta" or (p_act is not None and p_act.punto_no_retorno):
+            return {"estado": e, "next": "checkin_activo"}
+        return {"estado": e, "next": "esperar"}
     p = _paso_actual(e)
     log_reciente = e.cooking_log[-3:]
     user = (

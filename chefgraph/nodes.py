@@ -24,8 +24,8 @@ from .prompts import (
     PROMPT_SNAPSHOT,
     PROMPT_VIABILIDAD,
 )
-from .state import ChefState, Paso
-from .utils import _parsear_json
+from .state import ChefState, EVENTO_SILENCIO, Paso
+from .utils import _parsear_json, ahora_iso
 
 # Condiciones que el delantal exige (capacidad handoff-delantal).
 CONDICIONES_HANDOFF = [
@@ -118,6 +118,9 @@ def _norm_paso(p: dict[str, Any], fallback_id: int) -> dict[str, Any]:
 def ingesta(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
     msg = state.get("mensaje", "")
+    if msg == EVENTO_SILENCIO:
+        # Evento de reloj (driver wall-clock): no es mensaje del usuario; no se registra ni se extrae.
+        return {"estado": e, "evento": "silencio"}
     if msg:
         mem.anadir_mensaje(e, "user", msg)
         if e.fase_actual != "cocina_activa":
@@ -129,9 +132,10 @@ def ingesta(state: dict[str, Any]) -> dict[str, Any]:
             )
             e = mem.aplicar_updates(e, _parsear_json(crudo))
         else:
-            # En cocina activa tambien capturamos el estado del usuario (F4).
+            # En cocina activa capturamos el estado del usuario (F4) y sellamos la hora real.
             e = _capturar_estado_usuario(e, msg)
-    return {"estado": e}
+            e.estado_cocina.ultima_interaccion = ahora_iso()
+    return {"estado": e, "evento": ""}
 
 
 def _capturar_estado_usuario(e: ChefState, msg: str) -> ChefState:

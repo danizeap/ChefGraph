@@ -42,9 +42,23 @@ python -m venv .venv && . .venv/Scripts/activate      # Windows
 pip install -r requirements.txt
 
 # 3. configura tu clave (consulta ".env" más abajo) — o sáltatelo y usa el modo mock
-python app.py            # demo interactiva
+python app.py                    # interactivo (Nivel 1: silencio dirigido por input-timeout)
+python app.py --reloj            # interactivo (Nivel 2: reloj de fondo que hace check-ins solo)
 python app.py --scenario caso1   # Caso 1 con guion de principio a fin
+uvicorn server:app               # Nivel 3: servidor web en tiempo real -> http://127.0.0.1:8000
 ```
+
+### Modos en tiempo real (silencio wall-clock)
+
+Durante la cocina activa, ChefGraph hace **check-in solo en pasos críticos** (sellar, freír, caramelo)
+y te **deja en paz en pasos simples** (cortar, hervir). El seguimiento del silencio es por reloj real,
+con tres drivers que comparten el mismo núcleo (un "evento de silencio" enrutado de forma determinista):
+
+- **Nivel 1** — `python app.py`: el input tiene un timeout igual a la ventana del paso; si callas en un paso crítico, salta el check-in.
+- **Nivel 2** — `python app.py --reloj`: un hilo de fondo vigila el silencio y te hace check-in solo, mientras escribes con normalidad.
+- **Nivel 3** — `uvicorn server:app`: servidor web (WebSocket) que **empuja** el check-in al navegador en tiempo real. La **voz** es la misma arquitectura sustituyendo el texto por audio + detección de actividad de voz (VAD).
+
+Detalle en la capacidad `wall-clock-silence` (`sdd-plus/specs/capabilities/`).
 
 ### Configuración (`.env`)
 

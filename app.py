@@ -1,12 +1,15 @@
 """Demo CLI de ChefGraph.
 
 Uso:
-    python app.py                      # conversacion interactiva
+    python app.py                      # interactivo (Nivel 1: input con timeout = silencio wall-clock)
+    python app.py --reloj              # interactivo (Nivel 2: reloj de fondo que hace check-ins solo)
     python app.py --scenario caso1     # ejecuta un caso guionizado de extremo a extremo
     python app.py --scenario caso1 --json   # ademas vuelca el JSON vivo final
     python app.py --mock               # fuerza el backend sin clave
 
-Para grabar la transcripcion de prueba:
+Para el Nivel 3 (servidor web/voz en tiempo real) ver `server.py`.
+
+Para grabar una transcripcion de prueba:
     python app.py --scenario caso1 > examples/conversation_full_market.md
 """
 
@@ -14,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import queue
 import sys
+import threading
 
 # Forzar UTF-8 en stdout para que emojis/acentos funcionen en consola Windows
 # y al redirigir a un archivo (la transcripcion de prueba).
@@ -30,10 +35,12 @@ try:
 except Exception:
     pass
 
+from chefgraph.clock import RelojSesion
 from chefgraph.graph import ChefGraph
 from chefgraph.llm import obtener_cliente
+from chefgraph.state import EVENTO_SILENCIO
 
-# Guiones de los casos de prueba obligatorios (doc maestro §14).
+# Guiones de los casos de prueba obligatorios (doc maestro §14) + consulta libre.
 ESCENARIOS: dict[str, list[str]] = {
     "caso1": [
         "Quiero hacer pasta con tomate y chorizo para 2 personas. Soy principiante.",
@@ -114,16 +121,57 @@ def ejecutar_escenario(nombre: str, volcar_json: bool) -> None:
         print("```")
 
 
-def interactivo() -> None:
-    cg = ChefGraph()
-    proveedor = obtener_cliente().provider
-    print(f"ChefGraph (proveedor: {proveedor}). Escribe tu mensaje, 'salir' para terminar, 'estado' para ver el JSON.\n")
-    while True:
+# --- Nivel 1: lectura de stdin con timeout (el timeout = evento de silencio) ---
+
+_SIN_ENTRADA = object()  # centinela: no llego input dentro del timeout
+
+
+class _Lector:
+    """Hilo lector persistente de stdin: permite leer con timeout sin perder lineas ni
+    apilar lecturas (un unico lector vive toda la sesion)."""
+
+    def __init__(self) -> None:
+        self._cola: queue.Queue = queue.Queue()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        while True:
+            try:
+                self._cola.put(input())
+            except EOFError:
+                self._cola.put(None)
+                break
+
+    def leer(self, timeout):
         try:
-            msg = input("👤 > ").strip()
-        except (EOFError, KeyboardInterrupt):
+            if timeout and timeout > 0:
+                return self._cola.get(timeout=timeout)
+            return self._cola.get()
+        except queue.Empty:
+            return _SIN_ENTRADA
+
+
+def interactivo() -> None:
+    """Nivel 1: input con timeout. Si el usuario calla en un paso critico, el timeout
+    salta y se inyecta un evento de silencio -> check-in."""
+    cg = ChefGraph()
+    print(f"ChefGraph (proveedor: {obtener_cliente().provider}) — Nivel 1 (input con timeout).")
+    print("Escribe tu mensaje. 'salir' para terminar, 'estado' para ver el JSON vivo.")
+    print("En cocina activa, si te quedas en silencio en un paso CRITICO, ChefGraph hara un check-in.\n")
+    lector = _Lector()
+    while True:
+        ventana = None
+        if cg.estado.fase_actual == "cocina_activa" and (cg.estado.estado_cocina.criticidad_paso or "").lower() == "alta":
+            ventana = cg.estado.estado_cocina.silencio_permitido_segundos
+        print("👤 > ", end="", flush=True)
+        msg = lector.leer(ventana)
+        if msg is _SIN_ENTRADA:
             print()
+            print(f"🍳 (check-in tras {ventana}s de silencio): {cg.turno(EVENTO_SILENCIO)}\n")
+            continue
+        if msg is None:
             break
+        msg = msg.strip()
         if msg.lower() in ("salir", "exit", "quit"):
             break
         if msg.lower() == "estado":
@@ -134,16 +182,52 @@ def interactivo() -> None:
         print(f"🍳 ({cg.estado.fase_actual}): {cg.turno(msg)}\n")
 
 
+def interactivo_reloj() -> None:
+    """Nivel 2: reloj de fondo. Un hilo vigila el silencio y hace check-ins por su cuenta
+    mientras tu escribes normalmente."""
+    cg = ChefGraph()
+    print(f"ChefGraph (proveedor: {obtener_cliente().provider}) — Nivel 2 (reloj de fondo).")
+    print("Un reloj vigila el silencio en pasos criticos y te hace check-in solo. 'salir' para terminar.\n")
+
+    def empujar(resp: str) -> None:
+        print(f"\n🍳 (check-in automatico): {resp}\n👤 > ", end="", flush=True)
+
+    reloj = RelojSesion(cg, on_checkin=empujar)
+    reloj.iniciar()
+    try:
+        while True:
+            try:
+                msg = input("👤 > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            reloj.actividad()
+            if msg.lower() in ("salir", "exit", "quit"):
+                break
+            if msg.lower() == "estado":
+                print(cg.estado.a_json())
+                continue
+            if not msg:
+                continue
+            print(f"🍳 ({cg.estado.fase_actual}): {cg.turno(msg)}\n")
+            reloj.actividad()
+    finally:
+        reloj.detener()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Demo de ChefGraph.")
     ap.add_argument("--scenario", choices=list(ESCENARIOS), help="ejecuta un caso guionizado")
     ap.add_argument("--json", action="store_true", help="vuelca el JSON vivo final")
     ap.add_argument("--mock", action="store_true", help="fuerza el backend sin clave")
+    ap.add_argument("--reloj", action="store_true", help="interactivo con reloj de fondo (Nivel 2)")
     args = ap.parse_args()
     if args.mock:
         os.environ["LLM_PROVIDER"] = "mock"
     if args.scenario:
         ejecutar_escenario(args.scenario, args.json)
+    elif args.reloj:
+        interactivo_reloj()
     else:
         interactivo()
 

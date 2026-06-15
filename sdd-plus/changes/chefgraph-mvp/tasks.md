@@ -34,3 +34,4 @@
 
 ## Mejoras post-MVP
 - [x] Capacidad "GPT para cocina": consulta libre / investigacion / sugerencias (`consulta_general`, spec `cooking-qa`)
+- [x] Silencio wall-clock en 3 niveles (spec `wall-clock-silence`): input-timeout (CLI), reloj de fondo (`clock.py`), servidor web async (`server.py` + `web/`)

@@ -24,6 +24,9 @@ EstadoPaso = Literal["pendiente", "en_curso", "completado"]
 MODELO_PRE_COCINA = "small_fast"
 MODELO_COCINA_ACTIVA = "strong_realtime"
 
+# Evento sintetico de silencio/timeout que inyectan los drivers wall-clock (CLI, reloj, web).
+EVENTO_SILENCIO = "__silencio__"
+
 
 # --- Normalizadores tolerantes ------------------------------------------------
 

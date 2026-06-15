@@ -14,3 +14,7 @@ pytest>=8.0
 # Notebook demo (optional — only needed to run demo.ipynb)
 jupyter>=1.0
 ipykernel>=6.29
+
+# Servidor web en tiempo real (Nivel 3 — solo para server.py)
+fastapi>=0.110
+uvicorn[standard]>=0.29
