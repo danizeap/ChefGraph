@@ -184,6 +184,10 @@ def interactivo() -> None:
         disparos = 0  # actividad real del usuario: reinicia el freno
         if msg.lower() in ("salir", "exit", "quit"):
             break
+        if msg.lower() in ("demo", "/demo"):
+            paso_vigilado = None
+            print(f"🍳 {cg.iniciar_demo_cocina()}\n")
+            continue
         if msg.lower() == "estado":
             print(cg.estado.a_json())
             continue
@@ -214,6 +218,10 @@ def interactivo_reloj() -> None:
             reloj.actividad()
             if msg.lower() in ("salir", "exit", "quit"):
                 break
+            if msg.lower() in ("demo", "/demo"):
+                print(f"🍳 {cg.iniciar_demo_cocina()}\n")
+                reloj.actividad()
+                continue
             if msg.lower() == "estado":
                 print(cg.estado.a_json())
                 continue

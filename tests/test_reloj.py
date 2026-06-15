@@ -121,3 +121,15 @@ def test_reloj_freno_no_insiste_sin_fin():
     time.sleep(3.5)
     r.detener()
     assert 0 < len(fired) <= 2  # dispara, pero con freno nunca mas que max_checkins
+
+
+def test_iniciar_demo_cocina():
+    from chefgraph.graph import ChefGraph
+
+    cg = ChefGraph()
+    msg = cg.iniciar_demo_cocina()
+    assert cg.estado.fase_actual == "cocina_activa"
+    snap = cg.snapshot_silencio()
+    assert snap["critico"] is True
+    assert snap["ventana"] == 5
+    assert "demo" in msg.lower()

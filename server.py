@@ -116,7 +116,7 @@ async def ws(sock: WebSocket) -> None:
 
     tarea = asyncio.create_task(reloj())
     try:
-        bienvenida = "Reconectado: seguimos donde estábamos." if reanudada else "Conectado a ChefGraph. ¿Qué quieres cocinar?"
+        bienvenida = "Reconectado: seguimos donde estábamos." if reanudada else "Conectado a ChefGraph. ¿Qué quieres cocinar? (o escribe \"demo\" para ver un check-in automático en ~5s)"
         await sock.send_json({"tipo": "sistema", "texto": bienvenida})
         while True:
             try:
@@ -124,6 +124,12 @@ async def ws(sock: WebSocket) -> None:
             except WebSocketDisconnect:
                 break
             ultimo = time.monotonic()
+            if msg.strip().lower() in ("demo", "/demo"):
+                texto = await asyncio.to_thread(cg.iniciar_demo_cocina)
+                ultimo = time.monotonic()
+                if not await _safe_send(sock, {"tipo": "chef", "fase": cg.estado.fase_actual, "texto": texto}):
+                    break
+                continue
             try:
                 resp = await turno(msg)
             except Exception:  # un error en un turno NO cierra la conexion

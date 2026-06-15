@@ -22,7 +22,7 @@ from langgraph.graph import END, StateGraph
 
 from . import nodes
 from .routers import router_activa, router_pre
-from .state import ChefState
+from .state import ChefState, Paso
 
 # Nodos manejadores: nombre -> funcion.
 MANEJADORES = {
@@ -125,3 +125,30 @@ class ChefGraph:
                 "critico": (e.estado_cocina.criticidad_paso or "").lower() == "alta",
                 "paso_id": e.estado_cocina.paso_actual_id,
             }
+
+    def iniciar_demo_cocina(self) -> str:
+        """Atajo de demo: deja la sesion en cocina activa, en un paso CRITICO con ventana corta,
+        para ver el check-in automatico por silencio en ~5s sin pasar por toda la planificacion."""
+        with self._lock:
+            e = self.estado
+            e.fase_actual = "cocina_activa"
+            e.runtime.modelo_actual = "strong_realtime"
+            e.runtime.modo_operacion = "cocina_activa"
+            e.usuario.nivel_cocina = e.usuario.nivel_cocina or "intermedio"
+            e.servicio.plato_deseado = "Filete a la sarten (demo)"
+            e.plan_actual.receta_nombre = "Filete a la sarten (demo)"
+            e.plan_actual.pasos = [
+                Paso(
+                    id=1, nombre="Sellar el filete",
+                    descripcion="Sellar a fuego fuerte 2 min por lado sin moverlo.",
+                    criticidad="alta", check_in_segundos=5,
+                    riesgos=["quemado", "sobrecoccion"], indicadores_exito=["costra dorada"],
+                )
+            ]
+            e.estado_cocina.paso_actual_id = 1
+            e.estado_cocina.criticidad_paso = "alta"
+            e.estado_cocina.silencio_permitido_segundos = 5
+            e.estado_cocina.pasos_pendientes = [1]
+            e.handoff.ready_to_cook = True
+        return ("Modo demo: estás SELLANDO un filete (paso crítico, ventana 5s). "
+                "Quédate en silencio y te haré un check-in automático en ~5 segundos.")
