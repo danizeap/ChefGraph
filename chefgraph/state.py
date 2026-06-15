@@ -162,6 +162,22 @@ class Mercado(BaseModel):
     sustituciones: list[dict[str, Any]] = Field(default_factory=list)
     presupuesto_afectado: bool = False
 
+    @field_validator("comprado", "no_encontrado", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
+
+    @field_validator("lista_compra", "sustituciones", mode="before")
+    @classmethod
+    def _vd(cls, v):
+        if v is None:
+            return []
+        if isinstance(v, dict):
+            v = [v]
+        if isinstance(v, (list, tuple)):
+            return [x if isinstance(x, dict) else {"item": str(x)} for x in v if x is not None]
+        return []
+
 
 class Viabilidad(BaseModel):
     estado: Optional[str] = None  # normalizado a viable/adaptable/no_viable

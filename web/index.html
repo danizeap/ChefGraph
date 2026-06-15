@@ -5,32 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ChefGraph</title>
   <style>
-    :root { --bg:#fffaf3; --chef:#fff; --user:#ffe9c7; --checkin:#fde2e0; --accent:#c0392b; }
+    :root { --bg:#fffaf3; --chef:#fff; --user:#ffe9c7; --checkin:#fde2e0; --accent:#c0392b; --done:#2e7d32; }
     * { box-sizing: border-box; }
     body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
            background:var(--bg); color:#222; display:flex; flex-direction:column; height:100vh; }
-    header { padding:14px 18px; background:var(--accent); color:#fff; }
-    header b { font-size:18px; }
-    header small { display:block; opacity:.9; font-size:12px; margin-top:2px; }
+    header { background:var(--accent); color:#fff; padding:12px 16px; }
+    header .t { font-size:18px; font-weight:700; }
+    #fases { display:flex; gap:6px; margin-top:10px; }
+    #fases .f { flex:1; text-align:center; font-size:12px; padding:6px 4px; border-radius:8px;
+                background:rgba(255,255,255,.18); opacity:.7; transition:all .2s; }
+    #fases .f.activa { background:#fff; color:var(--accent); font-weight:700; opacity:1; }
+    #fases .f.hecha { background:rgba(255,255,255,.4); opacity:1; }
     #chat { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
-    .msg { max-width:78%; padding:10px 13px; border-radius:14px; white-space:pre-wrap; line-height:1.4;
+    .msg { max-width:80%; padding:10px 13px; border-radius:14px; white-space:pre-wrap; line-height:1.45;
            box-shadow:0 1px 2px rgba(0,0,0,.06); }
     .user { align-self:flex-end; background:var(--user); border-bottom-right-radius:4px; }
     .chef { align-self:flex-start; background:var(--chef); border:1px solid #eee; border-bottom-left-radius:4px; }
-    .chef.activa { border-left:3px solid #2e7d32; }
-    .checkin { align-self:flex-start; background:var(--checkin); border:1px solid #f5b7b1;
-               border-left:3px solid var(--accent); }
-    .sys { align-self:center; font-size:12px; color:#888; background:transparent; box-shadow:none; }
+    .chef.activa { border-left:3px solid var(--done); }
+    .checkin { align-self:flex-start; background:var(--checkin); border:1px solid #f5b7b1; border-left:3px solid var(--accent); }
+    .sys { align-self:center; font-size:12px; color:#999; background:transparent; box-shadow:none; }
+    .pensando { align-self:flex-start; color:#999; font-style:italic; background:transparent; box-shadow:none; }
     form { display:flex; gap:8px; padding:12px; border-top:1px solid #eee; background:#fff; }
     input { flex:1; padding:11px 14px; border:1px solid #ccc; border-radius:10px; font-size:15px; }
-    button { padding:11px 18px; border:0; border-radius:10px; background:var(--accent); color:#fff;
-             font-size:15px; cursor:pointer; }
+    button { padding:11px 18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
   </style>
 </head>
 <body>
   <header>
-    <b>🍳 ChefGraph</b>
-    <small>En cocina activa te hago un check-in automático si te quedas en silencio en un paso crítico.</small>
+    <div class="t">🍳 ChefGraph</div>
+    <div id="fases">
+      <div class="f" data-i="0">1 · Planificación</div>
+      <div class="f" data-i="1">2 · Compras 🛒</div>
+      <div class="f" data-i="2">3 · Cocina 👨‍🍳</div>
+    </div>
   </header>
   <div id="chat"></div>
   <form id="f" autocomplete="off">
@@ -41,37 +48,40 @@
     const chat = document.getElementById('chat');
     const f = document.getElementById('f');
     const inp = document.getElementById('m');
+    const fasesEl = [...document.querySelectorAll('#fases .f')];
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 
-    // sid persistente: permite retomar la misma sesion tras una reconexion.
     let sid = localStorage.getItem('chefgraph_sid');
     if (!sid) {
       sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
       localStorage.setItem('chefgraph_sid', sid);
     }
 
+    const FASE_IDX = { pre_cocina: 0, cierre_pre_cocina: 0, mercado: 1, cocina_activa: 2 };
+    function setFase(fase) {
+      const i = FASE_IDX[fase];
+      if (i === undefined) return;
+      fasesEl.forEach((el, j) => { el.classList.toggle('activa', j === i); el.classList.toggle('hecha', j < i); });
+    }
     function add(text, cls) {
       const d = document.createElement('div');
-      d.className = 'msg ' + cls;
-      d.textContent = text;
-      chat.appendChild(d);
-      chat.scrollTop = chat.scrollHeight;
+      d.className = 'msg ' + cls; d.textContent = text;
+      chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
     }
+    function quitarPensando() { const p = document.getElementById('pensando'); if (p) p.remove(); }
 
     let ws, reconnectTimer;
     function conectar() {
       ws = new WebSocket(`${proto}://${location.host}/ws?sid=${encodeURIComponent(sid)}`);
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
+        quitarPensando();
+        if (m.fase) setFase(m.fase);
         if (m.tipo === 'chef') add('🍳 ' + m.texto, 'chef' + (m.fase === 'cocina_activa' ? ' activa' : ''));
         else if (m.tipo === 'checkin') add('⏰🍳 ' + m.texto, 'checkin');
         else add(m.texto, 'sys');
       };
-      ws.onclose = () => {
-        add('Conexión perdida — reconectando…', 'sys');
-        clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(conectar, 1500);  // reconecta y retoma por sid
-      };
+      ws.onclose = () => { add('Conexión perdida — reconectando…', 'sys'); clearTimeout(reconnectTimer); reconnectTimer = setTimeout(conectar, 1500); };
       ws.onerror = () => { try { ws.close(); } catch (e) {} };
     }
     conectar();
@@ -81,9 +91,9 @@
       const t = inp.value.trim();
       if (!t) return;
       if (!ws || ws.readyState !== WebSocket.OPEN) { add('Aún conectando… espera un segundo.', 'sys'); return; }
-      add('👤 ' + t, 'user');
-      ws.send(t);
-      inp.value = '';
+      add('👤 ' + t, 'user'); ws.send(t); inp.value = '';
+      quitarPensando();
+      const p = add('🍳 pensando…', 'pensando'); p.id = 'pensando';
     };
   </script>
 </body>

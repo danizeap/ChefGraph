@@ -38,6 +38,7 @@ except Exception:
 from chefgraph.clock import RelojSesion
 from chefgraph.graph import ChefGraph
 from chefgraph.llm import obtener_cliente
+from chefgraph.prompts import WELCOME
 from chefgraph.silence import SILENCIO_MAX_CHECKINS, ventana_efectiva
 from chefgraph.state import EVENTO_SILENCIO
 
@@ -156,9 +157,8 @@ def interactivo() -> None:
     """Nivel 1: input con timeout. Si el usuario calla en un paso critico, el timeout
     salta y se inyecta un evento de silencio -> check-in."""
     cg = ChefGraph()
-    print(f"ChefGraph (proveedor: {obtener_cliente().provider}) — Nivel 1 (input con timeout).")
-    print("Escribe tu mensaje. 'salir' para terminar, 'estado' para ver el JSON vivo.")
-    print("En cocina activa, si te quedas en silencio en un paso CRITICO, ChefGraph hara un check-in.\n")
+    print(f"[ChefGraph — Nivel 1 (input con timeout) · proveedor: {obtener_cliente().provider} · comandos: 'salir' 'estado' 'demo']\n")
+    print(f"🍳 {WELCOME}\n")
     lector = _Lector()
     paso_vigilado = None
     disparos = 0
@@ -200,8 +200,8 @@ def interactivo_reloj() -> None:
     """Nivel 2: reloj de fondo. Un hilo vigila el silencio y hace check-ins por su cuenta
     mientras tu escribes normalmente."""
     cg = ChefGraph()
-    print(f"ChefGraph (proveedor: {obtener_cliente().provider}) — Nivel 2 (reloj de fondo).")
-    print("Un reloj vigila el silencio en pasos criticos y te hace check-in solo. 'salir' para terminar.\n")
+    print(f"[ChefGraph — Nivel 2 (reloj de fondo) · proveedor: {obtener_cliente().provider} · comandos: 'salir' 'estado' 'demo']\n")
+    print(f"🍳 {WELCOME}\n")
 
     def empujar(resp: str) -> None:
         print(f"\n🍳 (check-in automatico): {resp}\n👤 > ", end="", flush=True)

@@ -14,7 +14,7 @@ from typing import Any
 
 from . import memory as mem
 from .llm import obtener_cliente
-from .nodes import _resumen, _ultimo_usuario, _paso_actual, _faltantes_precocina, _es_senal_listo
+from .nodes import _resumen, _ultimo_usuario, _paso_actual, _faltantes_precocina
 from .prompts import PROMPT_ROUTER_ACTIVA, PROMPT_ROUTER_PRE
 from .utils import _parsear_json
 
@@ -67,10 +67,6 @@ def router_pre(state: dict[str, Any]) -> dict[str, Any]:
     if data.get("updates"):
         e = mem.aplicar_updates(e, data["updates"])
     nodo = MAPA_PRE.get(str(data.get("next_node")), FALLBACK_PRE)
-    # Red de seguridad determinista para la transicion al delantal (spec handoff-delantal):
-    # el LLM clasifica la senal de "listo"; si hay plan y el usuario dice que esta listo, vamos a handoff.
-    if e.plan_actual.pasos and _es_senal_listo(_ultimo_usuario(e)):
-        nodo = "handoff"
     return {"estado": e, "next": nodo}
 
 

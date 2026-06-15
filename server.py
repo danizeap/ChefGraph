@@ -40,6 +40,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 
 from chefgraph.graph import ChefGraph
+from chefgraph.prompts import WELCOME
 from chefgraph.silence import SILENCIO_MAX_CHECKINS, debe_disparar
 from chefgraph.state import EVENTO_SILENCIO
 
@@ -116,8 +117,11 @@ async def ws(sock: WebSocket) -> None:
 
     tarea = asyncio.create_task(reloj())
     try:
-        bienvenida = "Reconectado: seguimos donde estábamos." if reanudada else "Conectado a ChefGraph. ¿Qué quieres cocinar? (o escribe \"demo\" para ver un check-in automático en ~5s)"
-        await sock.send_json({"tipo": "sistema", "texto": bienvenida})
+        if reanudada:
+            await sock.send_json({"tipo": "sistema", "texto": "Reconectado: seguimos donde estábamos."})
+        else:
+            await sock.send_json({"tipo": "chef", "fase": cg.estado.fase_actual, "texto": WELCOME})
+            await sock.send_json({"tipo": "sistema", "texto": "(escribe \"demo\" para ver el check-in automático en ~5s)"})
         while True:
             try:
                 msg = await sock.receive_text()

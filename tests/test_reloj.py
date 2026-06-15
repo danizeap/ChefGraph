@@ -87,8 +87,10 @@ def test_server_websocket_responde():
     import server
 
     with TestClient(server.app).websocket_connect("/ws") as ws:
-        sistema = ws.receive_json()
-        assert sistema["tipo"] == "sistema"
+        bienvenida = ws.receive_json()
+        assert bienvenida["tipo"] == "chef"  # mensaje de bienvenida (WELCOME)
+        hint = ws.receive_json()
+        assert hint["tipo"] == "sistema"  # pista del 'demo'
         ws.send_text("hola, quiero hacer pasta para 2")
         resp = ws.receive_json()
         assert resp["tipo"] == "chef"

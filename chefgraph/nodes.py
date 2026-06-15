@@ -19,6 +19,7 @@ from .llm import obtener_cliente
 from .prompts import (
     PROMPT_CONVERSACION,
     PROMPT_EXTRACTOR,
+    PROMPT_LISTO_COCINAR,
     PROMPT_PLAN,
     PROMPT_QA,
     PROMPT_SNAPSHOT,
@@ -84,6 +85,14 @@ _SENAL_LISTO = re.compile(
 
 def _es_senal_listo(texto: str) -> bool:
     return bool(_SENAL_LISTO.search(texto or ""))
+
+
+def _usuario_listo_ahora(e: ChefState) -> bool:
+    """Clasifica con el LLM si el usuario esta listo para cocinar AHORA (en casa, ya), no 'luego'."""
+    out = _parsear_json(
+        _cli().chat(PROMPT_LISTO_COCINAR, f'Mensaje del usuario: "{_ultimo_usuario(e)}"', tag="listo", json_mode=True)
+    )
+    return bool(out.get("listo"))
 
 
 def _conversar(e: ChefState, instruccion: str, modo: str = "pre_cocina") -> str:
@@ -220,12 +229,18 @@ def plan_provisional(state: dict[str, Any]) -> dict[str, Any]:
             motivo="planificacion inicial",
             impacto=f"{len(e.plan_actual.pasos)} pasos",
         )
-    return _responder(e, _conversar(e, "Presenta el plan en pasos numerados y di que falta comprar, si algo."))
+    return _responder(e, _conversar(
+        e,
+        "Presenta el plan de forma clara y motivadora (no hace falta listar los 8 pasos; da la idea y los "
+        "pasos clave). Si faltan ingredientes (mira ingredientes.faltantes), dilo y propon ir al mercado 🛒 "
+        "ofreciendole la lista de la compra. Si ya tiene todo, propon ponerse el delantal cuando quiera.",
+    ))
 
 
 def mercado(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
     e.mercado.necesita_ir = True
+    e.fase_actual = "mercado"  # fase de COMPRAS visible
     if e.mercado.estado == "no_iniciado":
         e.mercado.estado = "en_curso"
     msg = _ultimo_usuario(e).lower()
@@ -252,7 +267,11 @@ def mercado(state: dict[str, Any]) -> dict[str, Any]:
     # Confirmar finales = en_casa + comprado.
     e.ingredientes.confirmados_finales = list(dict.fromkeys(e.ingredientes.en_casa + e.mercado.comprado))
     ctx = kb.recuperar_contexto(ingredientes_faltantes=e.ingredientes.faltantes)
-    instr = "Ayuda con la compra: si sustituyo algo, dilo y su impacto; si todo listo, propon reevaluar viabilidad."
+    instr = (
+        "Estamos en la fase de COMPRAS 🛒. Ayuda con la compra: si hubo una sustitucion, dila y su impacto "
+        "en una linea; si ya tiene todo, dilo. Recuerdale con naturalidad que te avise cuando vuelva A CASA "
+        "para ponerse el delantal y empezar a cocinar."
+    )
     return _responder(e, _conversar(e, f"{instr}\n{ctx}"))
 
 
@@ -282,15 +301,19 @@ def handoff(state: dict[str, Any]) -> dict[str, Any]:
         (cumplidas if cond(e) else bloqueantes).append(nombre)
     e.handoff.condiciones_cumplidas = cumplidas
     e.handoff.bloqueantes = bloqueantes
-    listo_usuario = any(t in _ultimo_usuario(e).lower() for t in ["delantal", "listo", "lista", "empezamos", "vamos", "a cocinar"])
     if bloqueantes:
-        return _responder(e, _conversar(e, f"Aun no podemos empezar; faltan: {bloqueantes}."))
-    # Snapshot del delantal.
+        return _responder(e, _conversar(e, f"Aun falta cerrar esto antes del delantal: {bloqueantes}. Pidele con calidez lo que falte y dile que en cuanto lo tengamos nos ponemos el delantal."))
+    # ¿El usuario esta listo para cocinar AHORA, o lo hara luego? (clasificacion por LLM, no keywords)
+    if not _usuario_listo_ahora(e):
+        return _responder(e, _conversar(
+            e,
+            "El plan ya esta listo, pero el usuario AUN NO esta para cocinar ahora mismo (sigue fuera, en el "
+            "super, o lo hara luego). NO empieces a cocinar ni des ningun paso. Confirmale con calidez que esta "
+            "todo listo, que aqui le esperas, y pidele que te avise cuando este EN CASA para ponerse el delantal.",
+        ))
+    # Cruzar el delantal: snapshot, cambio de fase y de modelo. Es un MOMENTO deliberado.
     snap = _parsear_json(_cli().chat(PROMPT_SNAPSHOT, _resumen(e), tag="snapshot", json_mode=True))
     e.handoff.snapshot_delantal = snap or {"resumen": e.plan_actual.receta_nombre}
-    if not listo_usuario:
-        return _responder(e, _conversar(e, "Todo listo. Confirma cuando te pongas el delantal y digas que empezamos."))
-    # Cruzar el delantal: cambio de modelo y fase.
     e.handoff.ready_to_cook = True
     e.fase_actual = "cocina_activa"
     e.runtime.modelo_actual = "strong_realtime"
@@ -298,9 +321,16 @@ def handoff(state: dict[str, Any]) -> dict[str, Any]:
     if e.plan_actual.pasos and e.estado_cocina.paso_actual_id is None:
         primero = e.plan_actual.pasos[0]
         e.estado_cocina.paso_actual_id = primero.id
+        if primero.id not in e.estado_cocina.pasos_pendientes:
+            e.estado_cocina.pasos_pendientes.insert(0, primero.id)
         mem.derivar_silencio(e, primero)
     mem.registrar_evento_cocina(e, evento="handoff", detalle="Delantal puesto; empieza la cocina activa.", resultado="cocina_activa")
-    return _responder(e, _conversar(e, "Delantal puesto. Da el primer paso de forma clara y motivadora.", modo="cocina_activa"))
+    return _responder(e, _conversar(
+        e,
+        "¡Es el momento del delantal! Anuncialo con energia (algo como '🔔 ¡Delantal puesto! Cambiamos a modo "
+        "cocina') y arranca el PRIMER paso de forma clara y motivadora.",
+        modo="cocina_activa",
+    ))
 
 
 # --- Nodos cocina activa ------------------------------------------------------
