@@ -39,8 +39,16 @@
   </form>
   <script>
     const chat = document.getElementById('chat');
+    const f = document.getElementById('f');
+    const inp = document.getElementById('m');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+    // sid persistente: permite retomar la misma sesion tras una reconexion.
+    let sid = localStorage.getItem('chefgraph_sid');
+    if (!sid) {
+      sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+      localStorage.setItem('chefgraph_sid', sid);
+    }
 
     function add(text, cls) {
       const d = document.createElement('div');
@@ -50,20 +58,29 @@
       chat.scrollTop = chat.scrollHeight;
     }
 
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.tipo === 'chef') add('🍳 ' + m.texto, 'chef' + (m.fase === 'cocina_activa' ? ' activa' : ''));
-      else if (m.tipo === 'checkin') add('⏰🍳 ' + m.texto, 'checkin');
-      else add(m.texto, 'sys');
-    };
-    ws.onclose = () => add('Conexión cerrada.', 'sys');
+    let ws, reconnectTimer;
+    function conectar() {
+      ws = new WebSocket(`${proto}://${location.host}/ws?sid=${encodeURIComponent(sid)}`);
+      ws.onmessage = (ev) => {
+        const m = JSON.parse(ev.data);
+        if (m.tipo === 'chef') add('🍳 ' + m.texto, 'chef' + (m.fase === 'cocina_activa' ? ' activa' : ''));
+        else if (m.tipo === 'checkin') add('⏰🍳 ' + m.texto, 'checkin');
+        else add(m.texto, 'sys');
+      };
+      ws.onclose = () => {
+        add('Conexión perdida — reconectando…', 'sys');
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(conectar, 1500);  // reconecta y retoma por sid
+      };
+      ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    }
+    conectar();
 
-    const f = document.getElementById('f');
-    const inp = document.getElementById('m');
     f.onsubmit = (e) => {
       e.preventDefault();
       const t = inp.value.trim();
-      if (!t || ws.readyState !== WebSocket.OPEN) return;
+      if (!t) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) { add('Aún conectando… espera un segundo.', 'sys'); return; }
       add('👤 ' + t, 'user');
       ws.send(t);
       inp.value = '';
