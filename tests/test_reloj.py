@@ -6,6 +6,7 @@ import time
 from chefgraph import nodes
 from chefgraph.clock import RelojSesion
 from chefgraph.routers import router_activa
+from chefgraph.silence import SILENCIO_DEFECTO_SEG, debe_disparar, ventana_efectiva
 from chefgraph.state import EVENTO_SILENCIO, Paso, nuevo_estado
 
 
@@ -48,6 +49,15 @@ class _FakeCG:
         self.llamadas.append(mensaje)
         return "¿cómo va el sellado?"
 
+    def snapshot_silencio(self) -> dict:
+        e = self.estado
+        return {
+            "fase": e.fase_actual,
+            "ventana": e.estado_cocina.silencio_permitido_segundos,
+            "critico": (e.estado_cocina.criticidad_paso or "").lower() == "alta",
+            "paso_id": e.estado_cocina.paso_actual_id,
+        }
+
 
 def test_reloj_dispara_en_paso_critico():
     fake = _FakeCG("alta")
@@ -83,3 +93,31 @@ def test_server_websocket_responde():
         resp = ws.receive_json()
         assert resp["tipo"] == "chef"
         assert resp["texto"]
+
+
+def test_debe_disparar_ventana_ausente_critico_usa_defecto():
+    # paso critico SIN ventana -> se vigila con el defecto seguro (no queda sin supervision)
+    assert debe_disparar(fase="cocina_activa", ventana=None, critico=True, elapsed=SILENCIO_DEFECTO_SEG, disparos=0)
+    assert not debe_disparar(fase="cocina_activa", ventana=None, critico=True, elapsed=1, disparos=0)
+    assert ventana_efectiva(None, True) == SILENCIO_DEFECTO_SEG
+    assert ventana_efectiva(10, False) is None
+
+
+def test_debe_disparar_simple_y_fuera_de_cocina_nunca():
+    assert not debe_disparar(fase="cocina_activa", ventana=10, critico=False, elapsed=999, disparos=0)
+    assert not debe_disparar(fase="pre_cocina", ventana=10, critico=True, elapsed=999, disparos=0)
+
+
+def test_debe_disparar_freno_por_paso():
+    assert debe_disparar(fase="cocina_activa", ventana=1, critico=True, elapsed=999, disparos=2, max_checkins=3)
+    assert not debe_disparar(fase="cocina_activa", ventana=1, critico=True, elapsed=999, disparos=3, max_checkins=3)
+
+
+def test_reloj_freno_no_insiste_sin_fin():
+    fake = _FakeCG("alta")
+    fired: list[str] = []
+    r = RelojSesion(fake, on_checkin=fired.append, intervalo=0.2, max_checkins=2)
+    r.iniciar()
+    time.sleep(3.5)
+    r.detener()
+    assert 0 < len(fired) <= 2  # dispara, pero con freno nunca mas que max_checkins

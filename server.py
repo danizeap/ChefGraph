@@ -3,7 +3,12 @@
 Cada conexion tiene su propia sesion (`ChefGraph`) y una tarea asincrona "reloj" que vigila el
 silencio durante la cocina activa y EMPUJA un check-in al navegador cuando el usuario se queda
 callado en un paso critico — sin que el usuario tenga que escribir nada. Es el mismo nucleo de
-evento de silencio que el CLI, pero con un driver asincrono que puede notificar de forma proactiva.
+evento de silencio que el CLI (misma decision pura en `chefgraph/silence.py`), con un driver
+asincrono que puede notificar de forma proactiva.
+
+Robustez (tras revision adversarial): snapshot atomico bajo lock, defecto seguro para ventana
+ausente, freno por paso, guarda de actividad (descarta el check-in si el usuario escribio mientras
+se procesaba), envio protegido y cancelacion ordenada de la tarea al desconectar.
 
 Ejecutar:
     pip install -r requirements.txt
@@ -18,6 +23,7 @@ La logica del agente no cambia; solo cambia la fuente del evento.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from pathlib import Path
 
@@ -32,6 +38,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 
 from chefgraph.graph import ChefGraph
+from chefgraph.silence import SILENCIO_MAX_CHECKINS, debe_disparar
 from chefgraph.state import EVENTO_SILENCIO
 
 app = FastAPI(title="ChefGraph")
@@ -50,28 +57,42 @@ async def ws(sock: WebSocket) -> None:
     ultimo = time.monotonic()
 
     async def turno(msg: str) -> str:
-        # El grafo es sincrono (llamadas LLM bloqueantes); lo movemos a un hilo para no
-        # bloquear el event loop. El lock interno de ChefGraph serializa con el reloj.
+        # El grafo es sincrono (LLM bloqueante); a un hilo para no bloquear el event loop.
+        # El lock interno de ChefGraph serializa con cualquier otro turno.
         return await asyncio.to_thread(cg.turno, msg)
 
     async def reloj() -> None:
         nonlocal ultimo
+        paso = None
+        disparos = 0
         while True:
             await asyncio.sleep(1)
-            e = cg.estado
-            if e.fase_actual != "cocina_activa":
+            snap = await asyncio.to_thread(cg.snapshot_silencio)
+            if snap["fase"] != "cocina_activa":
+                ultimo = time.monotonic(); paso = None; disparos = 0
+                continue
+            if snap["paso_id"] != paso:
+                paso = snap["paso_id"]; disparos = 0; ultimo = time.monotonic()
+                continue
+            if not snap["critico"]:
                 ultimo = time.monotonic()
                 continue
-            ventana = e.estado_cocina.silencio_permitido_segundos
-            critico = (e.estado_cocina.criticidad_paso or "").lower() == "alta"
-            if not ventana or not critico:
-                ultimo = time.monotonic()
+            elapsed = time.monotonic() - ultimo
+            if not debe_disparar(
+                fase=snap["fase"], ventana=snap["ventana"], critico=snap["critico"],
+                elapsed=elapsed, disparos=disparos, max_checkins=SILENCIO_MAX_CHECKINS,
+            ):
                 continue
-            if time.monotonic() - ultimo >= ventana:
-                resp = await turno(EVENTO_SILENCIO)
-                ultimo = time.monotonic()
-                if resp:
-                    await sock.send_json({"tipo": "checkin", "fase": e.fase_actual, "texto": resp})
+            marca = ultimo
+            resp = await turno(EVENTO_SILENCIO)
+            if ultimo != marca:  # el usuario escribio mientras se procesaba: descartar el aviso
+                continue
+            ultimo = time.monotonic(); disparos += 1
+            if resp:
+                try:
+                    await sock.send_json({"tipo": "checkin", "fase": snap["fase"], "texto": resp})
+                except Exception:
+                    return  # socket cerrado
 
     tarea = asyncio.create_task(reloj())
     try:
@@ -86,6 +107,8 @@ async def ws(sock: WebSocket) -> None:
         pass
     finally:
         tarea.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await tarea
 
 
 if __name__ == "__main__":

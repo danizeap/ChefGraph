@@ -355,6 +355,8 @@ def siguiente_paso(state: dict[str, Any]) -> dict[str, Any]:
         sig = _paso_actual(e)
         return _responder(e, _conversar(e, f"Marca el anterior como hecho y arranca el siguiente paso: '{sig.nombre}'.", modo="cocina_activa"))
     e.estado_cocina.paso_actual_id = None
+    e.estado_cocina.criticidad_paso = None  # sin paso activo: el reloj no debe vigilar
+    e.estado_cocina.silencio_permitido_segundos = None
     return _responder(e, _conversar(e, "Era el ultimo paso. Felicita y propon cerrar.", modo="cocina_activa"))
 
 

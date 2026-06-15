@@ -111,3 +111,17 @@ class ChefGraph:
             salida: dict[str, Any] = self.grafo.invoke({"estado": self.estado, "mensaje": mensaje})
             self.estado = salida["estado"]
             return salida.get("respuesta", "")
+
+    def snapshot_silencio(self) -> dict[str, Any]:
+        """Lectura ATOMICA (bajo lock) de lo que el reloj necesita, coherente con turno().
+
+        Evita que un driver decida sobre un estado a medio reasignar (race de lectura).
+        """
+        with self._lock:
+            e = self.estado
+            return {
+                "fase": e.fase_actual,
+                "ventana": e.estado_cocina.silencio_permitido_segundos,
+                "critico": (e.estado_cocina.criticidad_paso or "").lower() == "alta",
+                "paso_id": e.estado_cocina.paso_actual_id,
+            }

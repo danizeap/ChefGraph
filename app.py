@@ -38,6 +38,7 @@ except Exception:
 from chefgraph.clock import RelojSesion
 from chefgraph.graph import ChefGraph
 from chefgraph.llm import obtener_cliente
+from chefgraph.silence import SILENCIO_MAX_CHECKINS, ventana_efectiva
 from chefgraph.state import EVENTO_SILENCIO
 
 # Guiones de los casos de prueba obligatorios (doc maestro §14) + consulta libre.
@@ -159,19 +160,28 @@ def interactivo() -> None:
     print("Escribe tu mensaje. 'salir' para terminar, 'estado' para ver el JSON vivo.")
     print("En cocina activa, si te quedas en silencio en un paso CRITICO, ChefGraph hara un check-in.\n")
     lector = _Lector()
+    paso_vigilado = None
+    disparos = 0
     while True:
+        snap = cg.snapshot_silencio()
         ventana = None
-        if cg.estado.fase_actual == "cocina_activa" and (cg.estado.estado_cocina.criticidad_paso or "").lower() == "alta":
-            ventana = cg.estado.estado_cocina.silencio_permitido_segundos
+        if snap["fase"] == "cocina_activa" and snap["critico"]:
+            if snap["paso_id"] != paso_vigilado:
+                paso_vigilado = snap["paso_id"]
+                disparos = 0
+            if disparos < SILENCIO_MAX_CHECKINS:
+                ventana = ventana_efectiva(snap["ventana"], True)  # defecto seguro si falta
         print("👤 > ", end="", flush=True)
         msg = lector.leer(ventana)
         if msg is _SIN_ENTRADA:
             print()
+            disparos += 1
             print(f"🍳 (check-in tras {ventana}s de silencio): {cg.turno(EVENTO_SILENCIO)}\n")
             continue
         if msg is None:
             break
         msg = msg.strip()
+        disparos = 0  # actividad real del usuario: reinicia el freno
         if msg.lower() in ("salir", "exit", "quit"):
             break
         if msg.lower() == "estado":
