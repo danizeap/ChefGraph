@@ -1,0 +1,16 @@
+# ChefGraph dependencies (Python 3.11+)
+langgraph>=0.2.0
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-openai>=0.2.0
+langchain-anthropic>=0.2.0
+pydantic>=2.7
+python-dotenv>=1.0
+json-repair>=0.25
+
+# Tests
+pytest>=8.0
+
+# Notebook demo (optional — only needed to run demo.ipynb)
+jupyter>=1.0
+ipykernel>=6.29

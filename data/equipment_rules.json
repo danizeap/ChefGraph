@@ -1,0 +1,44 @@
+[
+  {
+    "plato_tipo": "lasana",
+    "alias": ["lasana", "lasagna", "pasta al horno"],
+    "requerimientos": ["horno o air fryer con capacidad suficiente", "bandeja/fuente"],
+    "riesgo_escala": "alto si personas > 6 y equipo pequeno",
+    "alternativas": ["pasta gratinada en sarten", "lasana por tandas", "bolonesa con pasta"]
+  },
+  {
+    "plato_tipo": "risotto",
+    "alias": ["risotto", "arroz meloso"],
+    "requerimientos": ["olla o sarten amplia", "fuente de calor estable", "caldo caliente a mano"],
+    "riesgo_escala": "alto si personas >= 8 y olla pequena o una sola hornilla",
+    "alternativas": ["arroz meloso por tandas", "pasta cremosa", "risotto simplificado al horno"]
+  },
+  {
+    "plato_tipo": "beef wellington",
+    "alias": ["beef wellington", "solomillo wellington"],
+    "requerimientos": ["horno", "hojaldre", "sarten para sellar"],
+    "riesgo_escala": "alto: depende criticamente del horno",
+    "alternativas": ["solomillo a la sarten con salsa", "medallones de solomillo con duxelles", "carne en costra de champinones a la plancha"]
+  },
+  {
+    "plato_tipo": "pasta",
+    "alias": ["pasta", "espaguetis", "macarrones"],
+    "requerimientos": ["olla grande", "fuente de calor"],
+    "riesgo_escala": "bajo, pero olla pequena obliga a cocer por tandas si personas > 4",
+    "alternativas": ["cocer por tandas", "usar dos ollas"]
+  },
+  {
+    "plato_tipo": "fritura",
+    "alias": ["frito", "rebozado", "tempura"],
+    "requerimientos": ["sarten honda o freidora", "aceite abundante", "termometro util"],
+    "riesgo_escala": "medio: freir en tandas para no bajar la temperatura del aceite",
+    "alternativas": ["horno con aceite (menos crujiente)", "air fryer"]
+  },
+  {
+    "plato_tipo": "paella",
+    "alias": ["paella", "arroz seco"],
+    "requerimientos": ["paellera o sarten ancha y plana", "fuente de calor amplia y uniforme"],
+    "riesgo_escala": "alto: el grosor del arroz importa; una hornilla pequena cuece desigual",
+    "alternativas": ["arroz al horno", "paella en dos tandas", "arroz meloso en olla"]
+  }
+]

@@ -1,0 +1,105 @@
+"""Ensamblaje del grafo LangGraph (capacidad graph-structure).
+
+Topologia por turno:
+
+    START -> ingesta -> [router_pre | router_activa] -> <nodo manejador> -> END
+
+- `ingesta` registra el mensaje y extrae estado.
+- una arista condicional elige el router segun la fase (pre-cocina vs cocina-activa).
+- cada router es un nodo LLM que decide el siguiente nodo (T2: enrutamiento inferido por
+  LLM) y deja la decision en `state['next']`.
+- una segunda arista condicional dirige al nodo manejador elegido.
+
+Resultado: muchos mas de 4 nodos y varias aristas condicionales (T3).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional, TypedDict
+
+from langgraph.graph import END, StateGraph
+
+from . import nodes
+from .routers import router_activa, router_pre
+from .state import ChefState
+
+# Nodos manejadores: nombre -> funcion.
+MANEJADORES = {
+    # pre-cocina
+    "planificacion": nodes.planificacion,
+    "evaluacion_viabilidad": nodes.evaluacion_viabilidad,
+    "plan_provisional": nodes.plan_provisional,
+    "mercado": nodes.mercado,
+    "confirmacion_final": nodes.confirmacion_final,
+    "handoff": nodes.handoff,
+    # cocina activa
+    "acompanamiento": nodes.acompanamiento,
+    "explicacion_adaptada": nodes.explicacion_adaptada,
+    "siguiente_paso": nodes.siguiente_paso,
+    "esperar": nodes.esperar,
+    "checkin_activo": nodes.checkin_activo,
+    "rescate_culinario": nodes.rescate_culinario,
+    "adaptacion_durante_cocina": nodes.adaptacion_durante_cocina,
+    "punto_no_retorno": nodes.punto_no_retorno,
+    "confirmacion_critica": nodes.confirmacion_critica,
+    "cierre": nodes.cierre,
+}
+
+
+class GraphState(TypedDict, total=False):
+    estado: ChefState
+    mensaje: str
+    respuesta: str
+    next: str
+
+
+def _elegir_router(state: GraphState) -> str:
+    return "router_activa" if state["estado"].fase_actual == "cocina_activa" else "router_pre"
+
+
+def _siguiente(state: GraphState) -> str:
+    return state.get("next") or "planificacion"
+
+
+def construir_grafo():
+    """Construye y compila el grafo de ChefGraph."""
+    b = StateGraph(GraphState)
+    b.add_node("ingesta", nodes.ingesta)
+    b.add_node("router_pre", router_pre)
+    b.add_node("router_activa", router_activa)
+    for nombre, fn in MANEJADORES.items():
+        b.add_node(nombre, fn)
+
+    b.set_entry_point("ingesta")
+    b.add_conditional_edges(
+        "ingesta", _elegir_router, {"router_pre": "router_pre", "router_activa": "router_activa"}
+    )
+    b.add_conditional_edges("router_pre", _siguiente, {n: n for n in MANEJADORES})
+    b.add_conditional_edges("router_activa", _siguiente, {n: n for n in MANEJADORES})
+    for nombre in MANEJADORES:
+        b.add_edge(nombre, END)
+    return b.compile()
+
+
+def contar_estructura(grafo) -> dict[str, int]:
+    """Cuenta nodos y aristas condicionales del grafo compilado (para tests T3)."""
+    g = grafo.get_graph()
+    nodos = [n for n in g.nodes if n not in ("__start__", "__end__")]
+    condicionales = sum(1 for e in g.edges if getattr(e, "conditional", False))
+    return {"nodos": len(nodos), "aristas_condicionales": condicionales}
+
+
+class ChefGraph:
+    """Envoltorio conversacional: mantiene el estado vivo entre turnos."""
+
+    def __init__(self, estado: Optional[ChefState] = None) -> None:
+        from .state import nuevo_estado
+
+        self.grafo = construir_grafo()
+        self.estado: ChefState = estado or nuevo_estado()
+
+    def turno(self, mensaje: str) -> str:
+        """Procesa un mensaje del usuario y devuelve la respuesta de ChefGraph."""
+        salida: dict[str, Any] = self.grafo.invoke({"estado": self.estado, "mensaje": mensaje})
+        self.estado = salida["estado"]
+        return salida.get("respuesta", "")

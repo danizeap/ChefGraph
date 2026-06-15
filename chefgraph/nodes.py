@@ -1,0 +1,397 @@
+"""Funciones de nodo del grafo de ChefGraph.
+
+Arquitectura por turno: cada invocacion del grafo procesa UN mensaje del usuario.
+`ingesta` registra el mensaje y extrae estado; luego una arista condicional (los routers
+LLM, en routers.py) elige el nodo manejador; el nodo produce una respuesta y actualiza el
+estado; el turno termina en END. El bucle conversacional vive en app.py.
+
+Cada nodo recibe y devuelve el GraphState: {"estado": ChefState, "mensaje": str, "respuesta": str}.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from . import knowledge as kb
+from . import memory as mem
+from .llm import obtener_cliente
+from .prompts import (
+    PROMPT_CONVERSACION,
+    PROMPT_EXTRACTOR,
+    PROMPT_PLAN,
+    PROMPT_SNAPSHOT,
+    PROMPT_VIABILIDAD,
+)
+from .state import ChefState, Paso
+from .utils import _parsear_json
+
+# Condiciones que el delantal exige (capacidad handoff-delantal).
+CONDICIONES_HANDOFF = [
+    ("plato_o_alternativa_confirmada", lambda e: bool(e.servicio.plato_deseado)),
+    ("personas_confirmadas", lambda e: e.servicio.personas is not None),
+    ("nivel_usuario_confirmado", lambda e: bool(e.usuario.nivel_cocina)),
+    ("equipamiento_confirmado", lambda e: bool(e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos)),
+    ("ingredientes_finales_confirmados", lambda e: bool(e.ingredientes.confirmados_finales)),
+    ("restricciones_consideradas", lambda e: e.viabilidad.estado is not None),
+    ("tiempo_presupuesto_considerados", lambda e: e.viabilidad.estado is not None),
+    ("receta_viable", lambda e: e.viabilidad.estado in ("viable", "adaptable")),
+    ("plan_generado", lambda e: bool(e.plan_actual.pasos)),
+]
+
+
+def _cli():
+    return obtener_cliente()
+
+
+def _resumen(e: ChefState) -> str:
+    s = e.servicio
+    equipo = e.cocina_disponible.fuentes_calor + e.cocina_disponible.electrodomesticos
+    return (
+        f"fase={e.fase_actual}; plato={s.plato_deseado}; personas={s.personas}; "
+        f"tiempo_min={s.tiempo_disponible_min}; presupuesto={s.presupuesto}; "
+        f"restricciones={s.restricciones}; ocasion={s.ocasion}; nivel={e.usuario.nivel_cocina}; "
+        f"equipo={equipo}; en_casa={e.ingredientes.en_casa}; faltantes={e.ingredientes.faltantes}; "
+        f"finales={e.ingredientes.confirmados_finales}; viabilidad={e.viabilidad.estado}"
+    )
+
+
+def _ultimo_usuario(e: ChefState) -> str:
+    for m in reversed(e.messages):
+        if m.get("role") == "user":
+            return m.get("content", "")
+    return ""
+
+
+# Confirmacion explicita por palabra completa (evita que "si" case dentro de "siguiente").
+_CONFIRMA = re.compile(
+    r"\b(s[ií]|hecho|listo|lista|ya|confirmo|vale|ok|okay|dale|adelante|procede|hazlo|claro)\b",
+    re.IGNORECASE,
+)
+
+
+def _confirma(texto: str) -> bool:
+    return bool(_CONFIRMA.search(texto or ""))
+
+
+def _conversar(e: ChefState, instruccion: str, modo: str = "pre_cocina") -> str:
+    nivel = e.usuario.nivel_cocina or "intermedio"
+    cortas = e.usuario.estado_actual.manos_ocupadas or e.usuario.estado_actual.prefiere_respuestas_cortas
+    user = (
+        f"Nivel del usuario: {nivel}. {'Responde MUY corto y manos libres. ' if cortas else ''}"
+        f"Estado: {_resumen(e)}. Ultimo mensaje del usuario: \"{_ultimo_usuario(e)}\". "
+        f"Instruccion: {instruccion}"
+    )
+    return _cli().chat(PROMPT_CONVERSACION, user, modo=modo, tag="conversacion")
+
+
+def _responder(e: ChefState, texto: str, *, respuesta_clave: str = "respuesta") -> dict[str, Any]:
+    mem.anadir_mensaje(e, "assistant", texto)
+    return {"estado": e, respuesta_clave: texto}
+
+
+def _norm_paso(p: dict[str, Any], fallback_id: int) -> dict[str, Any]:
+    campos = set(Paso.model_fields.keys())
+    out = {k: v for k, v in p.items() if k in campos}
+    out.setdefault("id", p.get("id", fallback_id))
+    out.setdefault("nombre", p.get("nombre", f"Paso {out['id']}"))
+    req = out.get("requiere")
+    if not isinstance(req, dict):
+        out["requiere"] = {}
+    return out
+
+
+# --- Ingesta ------------------------------------------------------------------
+
+def ingesta(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    msg = state.get("mensaje", "")
+    if msg:
+        mem.anadir_mensaje(e, "user", msg)
+        if e.fase_actual != "cocina_activa":
+            crudo = _cli().chat(
+                PROMPT_EXTRACTOR,
+                f"Estado actual: {e.a_json()}\nUltimo mensaje: {msg}",
+                tag="extractor",
+                json_mode=True,
+            )
+            e = mem.aplicar_updates(e, _parsear_json(crudo))
+        else:
+            # En cocina activa tambien capturamos el estado del usuario (F4).
+            e = _capturar_estado_usuario(e, msg)
+    return {"estado": e}
+
+
+def _capturar_estado_usuario(e: ChefState, msg: str) -> ChefState:
+    bajo = msg.lower()
+    if any(t in bajo for t in ["manos llenas", "manos ocupadas", "no puedo escribir", "manos sucias"]):
+        e.usuario.estado_actual.manos_ocupadas = True
+        e.usuario.estado_actual.prefiere_respuestas_cortas = True
+    if any(t in bajo for t in ["agobi", "estres", "nervios", "se me acumula", "rapido por favor"]):
+        e.usuario.estado_actual.estres = "alto"
+    return e
+
+
+# --- Nodos pre-cocina ---------------------------------------------------------
+
+def _faltantes_precocina(e: ChefState) -> list[str]:
+    faltan = []
+    if not e.servicio.plato_deseado:
+        faltan.append("que plato quiere cocinar")
+    if e.servicio.personas is None:
+        faltan.append("para cuantas personas")
+    if not e.usuario.nivel_cocina:
+        faltan.append("su nivel de cocina")
+    if not (e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos):
+        faltan.append("que equipamiento tiene")
+    if not e.ingredientes.en_casa:
+        faltan.append("que ingredientes tiene en casa")
+    return faltan
+
+
+def planificacion(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    faltan = _faltantes_precocina(e)
+    if faltan:
+        instr = f"Aun falta saber: {faltan[0]}. Haz UNA sola pregunta clara y amable para obtenerlo."
+    else:
+        instr = "Ya tienes lo esencial. Resume en una linea y di que vas a evaluar si es viable con su cocina."
+    return _responder(e, _conversar(e, instr))
+
+
+def evaluacion_viabilidad(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    ctx = kb.recuperar_contexto(
+        plato=e.servicio.plato_deseado, ingredientes_faltantes=e.ingredientes.faltantes
+    )
+    out = _parsear_json(
+        _cli().chat(PROMPT_VIABILIDAD, f"{_resumen(e)}\n{ctx}", tag="viabilidad", json_mode=True)
+    )
+    if out:
+        campos = {k: out[k] for k in ("estado", "motivos", "riesgos", "decision", "propuesta") if k in out}
+        e = mem.aplicar_updates(e, {"viabilidad": campos})
+    propuesta = e.viabilidad.propuesta
+    instr = (
+        f"Comunica el veredicto de viabilidad: {e.viabilidad.estado}. "
+        + (f"No es viable tal cual; propon con tacto esta alternativa ejecutable: {propuesta}." if propuesta else "Es ejecutable; explica brevemente por que.")
+    )
+    return _responder(e, _conversar(e, instr))
+
+
+def plan_provisional(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    ctx = kb.recuperar_contexto(plato=e.servicio.plato_deseado, tecnica=e.servicio.plato_deseado)
+    out = _parsear_json(_cli().chat(PROMPT_PLAN, f"{_resumen(e)}\n{ctx}", tag="plan", json_mode=True))
+    pasos = out.get("pasos") or []
+    if pasos:
+        e.plan_actual.receta_nombre = out.get("receta_nombre") or e.servicio.plato_deseado
+        e.plan_actual.complejidad_global = out.get("complejidad_global")
+        e.plan_actual.estrategia_ejecucion = out.get("estrategia_ejecucion")
+        e.plan_actual.pasos = [Paso(**_norm_paso(p, i + 1)) for i, p in enumerate(pasos)]
+        e.estado_cocina.pasos_pendientes = [p.id for p in e.plan_actual.pasos]
+        mem.secuenciar_por_capacidad(e)  # F5: secuenciar si la cocina no soporta paralelismo
+        mem.registrar_cambio(
+            e,
+            fase=e.fase_actual,
+            cambio="Plan provisional generado",
+            motivo="planificacion inicial",
+            impacto=f"{len(e.plan_actual.pasos)} pasos",
+        )
+    return _responder(e, _conversar(e, "Presenta el plan en pasos numerados y di que falta comprar, si algo."))
+
+
+def mercado(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    e.mercado.necesita_ir = True
+    if e.mercado.estado == "no_iniciado":
+        e.mercado.estado = "en_curso"
+    msg = _ultimo_usuario(e).lower()
+    # Sustitucion guiada por la KB cuando el usuario no encuentra algo.
+    for ing in list(e.ingredientes.faltantes):
+        if ing.lower() in msg and any(t in msg for t in ["no encontr", "no hay", "no habia", "agotad", "no tienen", "caro"]):
+            sus = kb.buscar_sustitutos(ing)
+            if sus and sus.get("sustituible") is not False and sus.get("sustitutos"):
+                elegido = sus["sustitutos"][0]
+                e.mercado.no_encontrado.append(ing)
+                e.mercado.sustituciones.append({"de": ing, "a": elegido, "rol": sus.get("rol")})
+                e.mercado.comprado.append(elegido)
+                if ing in e.ingredientes.faltantes:
+                    e.ingredientes.faltantes.remove(ing)
+                mem.registrar_cambio(
+                    e,
+                    fase="mercado",
+                    cambio=f"{ing} sustituido por {elegido}",
+                    motivo=f"no se encontro {ing} en el mercado",
+                    impacto=sus.get("impacto_si_falta", ""),
+                    invalida=True,
+                    bloqueantes=["viabilidad_no_reevaluada"],
+                )
+    # Confirmar finales = en_casa + comprado.
+    e.ingredientes.confirmados_finales = list(dict.fromkeys(e.ingredientes.en_casa + e.mercado.comprado))
+    ctx = kb.recuperar_contexto(ingredientes_faltantes=e.ingredientes.faltantes)
+    instr = "Ayuda con la compra: si sustituyo algo, dilo y su impacto; si todo listo, propon reevaluar viabilidad."
+    return _responder(e, _conversar(e, f"{instr}\n{ctx}"))
+
+
+def confirmacion_final(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    # Asegurar finales en la ruta sin mercado.
+    if not e.ingredientes.confirmados_finales and not e.mercado.necesita_ir:
+        e.ingredientes.confirmados_finales = list(e.ingredientes.en_casa)
+    cumplidas, bloqueantes = [], []
+    for nombre, cond in CONDICIONES_HANDOFF:
+        (cumplidas if cond(e) else bloqueantes).append(nombre)
+    e.handoff.condiciones_cumplidas = cumplidas
+    e.handoff.bloqueantes = bloqueantes
+    if bloqueantes:
+        instr = f"Aun faltan estas confirmaciones antes del delantal: {bloqueantes}. Pidelas brevemente."
+    else:
+        instr = "Todo confirmado. Resume el cierre pre-cocina y pregunta si esta listo para ponerse el delantal."
+    return _responder(e, _conversar(e, instr))
+
+
+def handoff(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    cumplidas, bloqueantes = [], []
+    for nombre, cond in CONDICIONES_HANDOFF:
+        (cumplidas if cond(e) else bloqueantes).append(nombre)
+    e.handoff.condiciones_cumplidas = cumplidas
+    e.handoff.bloqueantes = bloqueantes
+    listo_usuario = any(t in _ultimo_usuario(e).lower() for t in ["delantal", "listo", "lista", "empezamos", "vamos", "a cocinar"])
+    if bloqueantes:
+        return _responder(e, _conversar(e, f"Aun no podemos empezar; faltan: {bloqueantes}."))
+    # Snapshot del delantal.
+    snap = _parsear_json(_cli().chat(PROMPT_SNAPSHOT, _resumen(e), tag="snapshot", json_mode=True))
+    e.handoff.snapshot_delantal = snap or {"resumen": e.plan_actual.receta_nombre}
+    if not listo_usuario:
+        return _responder(e, _conversar(e, "Todo listo. Confirma cuando te pongas el delantal y digas que empezamos."))
+    # Cruzar el delantal: cambio de modelo y fase.
+    e.handoff.ready_to_cook = True
+    e.fase_actual = "cocina_activa"
+    e.runtime.modelo_actual = "strong_realtime"
+    e.runtime.modo_operacion = "cocina_activa"
+    if e.plan_actual.pasos and e.estado_cocina.paso_actual_id is None:
+        primero = e.plan_actual.pasos[0]
+        e.estado_cocina.paso_actual_id = primero.id
+        mem.derivar_silencio(e, primero)
+    mem.registrar_evento_cocina(e, evento="handoff", detalle="Delantal puesto; empieza la cocina activa.", resultado="cocina_activa")
+    return _responder(e, _conversar(e, "Delantal puesto. Da el primer paso de forma clara y motivadora.", modo="cocina_activa"))
+
+
+# --- Nodos cocina activa ------------------------------------------------------
+
+def _paso_actual(e: ChefState) -> Paso | None:
+    pid = e.estado_cocina.paso_actual_id
+    for p in e.plan_actual.pasos:
+        if p.id == pid:
+            return p
+    return None
+
+
+def acompanamiento(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    p = _paso_actual(e)
+    if p is None and e.estado_cocina.pasos_pendientes:
+        e.estado_cocina.paso_actual_id = e.estado_cocina.pasos_pendientes[0]
+        p = _paso_actual(e)
+    if p is None:
+        return _responder(e, _conversar(e, "No hay paso activo; pregunta si quieren cerrar.", modo="cocina_activa"))
+    mem.derivar_silencio(e, p)
+    instr = f"Guia el paso actual '{p.nombre}': {p.descripcion}. Riesgos: {p.riesgos}. Exito: {p.indicadores_exito}."
+    return _responder(e, _conversar(e, instr, modo="cocina_activa"))
+
+
+def explicacion_adaptada(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    p = _paso_actual(e)
+    tec = kb.buscar_tecnica(p.nombre) if p else None
+    ctx = ""
+    if tec:
+        nivel = e.usuario.nivel_cocina or "intermedio"
+        ctx = tec.get("explicacion_principiante" if nivel == "principiante" else "explicacion_avanzado", "")
+    return _responder(e, _conversar(e, f"Explica la duda tecnica adaptada al nivel. Pista de tecnica: {ctx}", modo="cocina_activa"))
+
+
+def siguiente_paso(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    p = _paso_actual(e)
+    if p is not None:
+        if p.requiere_confirmacion_usuario and not _confirma(_ultimo_usuario(e)):
+            return _responder(e, _conversar(e, f"El paso '{p.nombre}' necesita tu confirmacion explicita antes de avanzar.", modo="cocina_activa"))
+        p.estado = "completado"
+        if p.id not in e.estado_cocina.pasos_completados:
+            e.estado_cocina.pasos_completados.append(p.id)
+        if p.id in e.estado_cocina.pasos_pendientes:
+            e.estado_cocina.pasos_pendientes.remove(p.id)
+        mem.registrar_evento_cocina(e, evento="paso_completado", detalle=p.nombre, paso_id=p.id, resultado="ok")
+    if e.estado_cocina.pasos_pendientes:
+        e.estado_cocina.paso_actual_id = e.estado_cocina.pasos_pendientes[0]
+        mem.derivar_silencio(e, _paso_actual(e))
+        sig = _paso_actual(e)
+        return _responder(e, _conversar(e, f"Marca el anterior como hecho y arranca el siguiente paso: '{sig.nombre}'.", modo="cocina_activa"))
+    e.estado_cocina.paso_actual_id = None
+    return _responder(e, _conversar(e, "Era el ultimo paso. Felicita y propon cerrar.", modo="cocina_activa"))
+
+
+def esperar(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    return _responder(e, _conversar(e, "Paso de baja atencion: dile que esta bien esperar y que avise cuando termine.", modo="cocina_activa"))
+
+
+def checkin_activo(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    p = _paso_actual(e)
+    riesgos = p.riesgos if p else []
+    return _responder(e, _conversar(e, f"Paso critico: haz un check-in proactivo y breve preguntando el estado. Riesgos a vigilar: {riesgos}.", modo="cocina_activa"))
+
+
+def rescate_culinario(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    p = _paso_actual(e)
+    incidente = _ultimo_usuario(e)
+    mem.registrar_cambio(
+        e,
+        fase="cocina_activa",
+        cambio=f"Rescate: {incidente[:60]}",
+        motivo="incidente durante la coccion",
+        impacto="ajuste de paso",
+        durante_cocina=True,
+    )
+    riesgos = p.riesgos if p else []
+    return _responder(e, _conversar(e, f"Da instrucciones CORTAS de rescate para el incidente reportado. Riesgos del paso: {riesgos}.", modo="cocina_activa"))
+
+
+def adaptacion_durante_cocina(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    mem.registrar_cambio(
+        e,
+        fase="cocina_activa",
+        cambio=f"Adaptacion en cocina: {_ultimo_usuario(e)[:60]}",
+        motivo="falta ingrediente o cambio de tecnica/orden",
+        impacto="plan adaptado",
+        durante_cocina=True,
+    )
+    return _responder(e, _conversar(e, "Adapta el plan (ingrediente/tecnica/orden) y explica el cambio en una linea.", modo="cocina_activa"))
+
+
+def punto_no_retorno(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    return _responder(e, _conversar(e, "Es un punto de no retorno: explica que es irreversible y pide confirmacion explicita antes de continuar.", modo="cocina_activa"))
+
+
+def confirmacion_critica(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    confirmado = _confirma(_ultimo_usuario(e))
+    if confirmado:
+        mem.registrar_evento_cocina(e, evento="confirmacion_critica", detalle="usuario confirmo", resultado="procede")
+        return _responder(e, _conversar(e, "Confirmacion recibida; continua con seguridad y vuelve a la guia del paso.", modo="cocina_activa"))
+    return _responder(e, _conversar(e, "No avances: pide una respuesta explicita de si/no antes de continuar.", modo="cocina_activa"))
+
+
+def cierre(state: dict[str, Any]) -> dict[str, Any]:
+    e: ChefState = state["estado"]
+    if e.estado_cocina.pasos_pendientes:
+        return _responder(e, _conversar(e, f"Aun quedan pasos ({e.estado_cocina.pasos_pendientes}); no cerramos todavia.", modo="cocina_activa"))
+    mem.registrar_evento_cocina(e, evento="cierre", detalle="plato terminado", resultado="fin")
+    cambios = [c.get("cambio") for c in e.change_log]
+    return _responder(e, _conversar(e, f"Cierra: resume el plato, los cambios hechos {cambios}, consejos finales y mejoras para la proxima.", modo="cocina_activa"))

@@ -1,0 +1,112 @@
+[
+  {
+    "tecnica": "sellar carne",
+    "alias": ["dorar carne", "marcar carne", "sellar"],
+    "criticidad": "alta",
+    "check_in_segundos": 90,
+    "atencion": "alta",
+    "riesgos": ["quemado", "sarten fria", "sobrecoccion", "carne gris en vez de dorada"],
+    "indicadores_exito": ["costra dorada", "no se pega a la sarten al levantarla"],
+    "explicacion_principiante": "Calienta bien la sarten hasta que casi humee, seca la carne, ponla y NO la muevas durante 1-2 minutos hasta que se forme una costra dorada.",
+    "explicacion_avanzado": "Sellado fuerte en sarten muy caliente, minima manipulacion, controla la temperatura para Maillard sin quemar la grasa."
+  },
+  {
+    "tecnica": "hervir pasta",
+    "alias": ["cocer pasta", "pasta al dente"],
+    "criticidad": "baja",
+    "check_in_segundos": 300,
+    "atencion": "baja",
+    "riesgos": ["pasta pasada", "poca sal", "olla pequena", "pasta pegada"],
+    "indicadores_exito": ["al dente", "agua con sal sabe a mar"],
+    "explicacion_principiante": "Mucha agua hirviendo con sal abundante; echa la pasta, remueve al principio y prueba 1 minuto antes del tiempo del paquete.",
+    "explicacion_avanzado": "Coccion al dente en agua bien salada; reserva agua de coccion para ligar la salsa."
+  },
+  {
+    "tecnica": "saltear ajo",
+    "alias": ["sofreir ajo", "dorar ajo", "pochar ajo"],
+    "criticidad": "alta",
+    "check_in_segundos": 30,
+    "atencion": "alta",
+    "riesgos": ["ajo quemado", "amargor", "fuego demasiado alto"],
+    "indicadores_exito": ["dorado claro", "aroma sin amargor"],
+    "explicacion_principiante": "Fuego medio-bajo y aceite no demasiado caliente; el ajo pasa de crudo a dorado en segundos, asi que vigilalo y retira en cuanto huela.",
+    "explicacion_avanzado": "Infusiona el aceite a fuego suave; el ajo quemado amarga toda la base, controla el punto justo de dorado."
+  },
+  {
+    "tecnica": "sofreir cebolla",
+    "alias": ["pochar cebolla", "rehogar cebolla"],
+    "criticidad": "baja",
+    "check_in_segundos": 240,
+    "atencion": "baja",
+    "riesgos": ["quemado en los bordes", "fuego alto"],
+    "indicadores_exito": ["transparente y brillante", "dulce"],
+    "explicacion_principiante": "Fuego medio-bajo con un poco de aceite y sal; remueve de vez en cuando hasta que quede transparente, sin prisa.",
+    "explicacion_avanzado": "Pochado lento para extraer dulzor; sube el fuego solo al final si buscas caramelizar."
+  },
+  {
+    "tecnica": "hacer risotto",
+    "alias": ["risotto", "arroz meloso", "mantecar"],
+    "criticidad": "media",
+    "check_in_segundos": 120,
+    "atencion": "media",
+    "riesgos": ["arroz crudo o pasado", "se seca", "no suelta almidon"],
+    "indicadores_exito": ["cremoso", "grano al dente", "movimiento de ola al agitar"],
+    "explicacion_principiante": "Sofrie, nacarado del arroz, y anade caldo caliente cucharon a cucharon removiendo hasta que lo absorba; repite ~18 min y manteca con mantequilla/queso al final.",
+    "explicacion_avanzado": "Nacarado, adicion de caldo en tandas removiendo para liberar almidon; mantecatura final fuera del fuego."
+  },
+  {
+    "tecnica": "saltear camarones",
+    "alias": ["saltear gambas", "saltear langostinos"],
+    "criticidad": "alta",
+    "check_in_segundos": 60,
+    "atencion": "alta",
+    "riesgos": ["sobrecoccion", "sarten poco caliente", "textura gomosa"],
+    "indicadores_exito": ["color rosado", "forma de C (no O)", "firme pero jugoso"],
+    "explicacion_principiante": "Sarten caliente, poco tiempo: 1-2 minutos por lado hasta que esten rosados; en cuanto se curvan, retira.",
+    "explicacion_avanzado": "Fuego alto y breve; la sobrecoccion los vuelve gomosos, retira cuando formen C."
+  },
+  {
+    "tecnica": "freir",
+    "alias": ["fritura", "freir en aceite"],
+    "criticidad": "alta",
+    "check_in_segundos": 60,
+    "atencion": "alta",
+    "riesgos": ["quemaduras por salpicadura", "aceite frio (absorbe grasa)", "aceite humeante"],
+    "indicadores_exito": ["dorado uniforme", "crujiente", "no aceitoso"],
+    "explicacion_principiante": "Aceite a 170-180 C (una miga se dora en ~30s); no llenes la sarten y aparta la cara al echar la comida.",
+    "explicacion_avanzado": "Controla la temperatura del aceite con termometro; mantenla estable entre tandas."
+  },
+  {
+    "tecnica": "hacer caramelo",
+    "alias": ["caramelo", "caramelizar azucar"],
+    "criticidad": "alta",
+    "check_in_segundos": 45,
+    "atencion": "alta",
+    "riesgos": ["quemado y amargo", "cristalizacion", "quemaduras graves"],
+    "indicadores_exito": ["color ambar", "aroma a caramelo, sin humo"],
+    "explicacion_principiante": "Azucar a fuego medio sin remover demasiado; en cuanto tome color ambar, retira del fuego porque sigue cocinandose.",
+    "explicacion_avanzado": "Caramelo en seco o con agua; el punto ambar oscuro esta a segundos del quemado, anticipa la retirada."
+  },
+  {
+    "tecnica": "hornear",
+    "alias": ["horno", "gratinar", "asar al horno"],
+    "criticidad": "media",
+    "check_in_segundos": 300,
+    "atencion": "baja",
+    "riesgos": ["horno no precalentado", "se seca", "se quema por arriba"],
+    "indicadores_exito": ["dorado uniforme", "cocido en el centro"],
+    "explicacion_principiante": "Precalienta el horno antes de meter nada; usa la rejilla central y revisa al final del tiempo, no antes.",
+    "explicacion_avanzado": "Controla calor arriba/abajo y conveccion; precalentado estable para coccion uniforme."
+  },
+  {
+    "tecnica": "cortar verduras",
+    "alias": ["picar verduras", "cortar cebolla", "mise en place"],
+    "criticidad": "baja",
+    "check_in_segundos": 600,
+    "atencion": "baja",
+    "riesgos": ["cortes en los dedos", "tamano irregular"],
+    "indicadores_exito": ["corte uniforme", "todo listo antes de encender el fuego"],
+    "explicacion_principiante": "Dedos en garra, cuchillo afilado; toma tu tiempo, es un paso sin fuego asi que no hay prisa.",
+    "explicacion_avanzado": "Mise en place uniforme para coccion homogenea; agrupa por tiempo de coccion."
+  }
+]

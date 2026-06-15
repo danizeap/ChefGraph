@@ -1,0 +1,74 @@
+[
+  {
+    "ingrediente": "chorizo",
+    "alias": ["chorizo fresco", "chorizo picante"],
+    "rol": "grasa y sabor especiado/ahumado",
+    "esencialidad": "media",
+    "sustituible": true,
+    "sustitutos": ["panceta", "sobrasada", "bacon ahumado", "setas salteadas + pimenton", "pimenton dulce + aceite"],
+    "impacto_si_falta": "La base pierde el punto especiado/ahumado; con panceta queda mas suave, ajusta con pimenton."
+  },
+  {
+    "ingrediente": "panceta",
+    "alias": ["bacon", "tocino"],
+    "rol": "grasa y sabor salado",
+    "esencialidad": "media",
+    "sustituible": true,
+    "sustitutos": ["bacon", "chorizo", "jamon", "aceite de oliva + sal"],
+    "impacto_si_falta": "Menos untuosidad; compensa con un chorro de aceite."
+  },
+  {
+    "ingrediente": "hojaldre",
+    "alias": ["masa de hojaldre", "pasta de hojaldre"],
+    "rol": "estructura/envoltura principal",
+    "esencialidad": "alta",
+    "sustituible": false,
+    "sustitutos": ["masa quebrada (resultado distinto)", "masa filo (mas fragil)"],
+    "impacto_si_falta": "Sin hojaldre no se puede hacer Beef Wellington clasico; conviene proponer una alternativa de plato."
+  },
+  {
+    "ingrediente": "nata para cocinar",
+    "alias": ["crema de leche", "crema para cocinar", "nata liquida"],
+    "rol": "cremosidad y cuerpo",
+    "esencialidad": "media",
+    "sustituible": true,
+    "sustitutos": ["leche evaporada", "leche + mantequilla", "queso crema diluido", "bechamel ligera"],
+    "impacto_si_falta": "Salsa menos rica; reduce un poco mas para dar cuerpo."
+  },
+  {
+    "ingrediente": "parmesano",
+    "alias": ["queso parmesano", "grana padano", "parmigiano"],
+    "rol": "umami salado y ligado final",
+    "esencialidad": "media",
+    "sustituible": true,
+    "sustitutos": ["grana padano", "pecorino", "queso curado rallado"],
+    "impacto_si_falta": "Menos umami; sala con cuidado al final."
+  },
+  {
+    "ingrediente": "vino blanco",
+    "alias": ["vino blanco seco"],
+    "rol": "acidez y desglasado",
+    "esencialidad": "baja",
+    "sustituible": true,
+    "sustitutos": ["caldo + chorrito de limon/vinagre", "vermut seco", "caldo de verduras"],
+    "impacto_si_falta": "Menos acidez/aroma; un toque de limon equilibra."
+  },
+  {
+    "ingrediente": "mantequilla",
+    "alias": ["manteca"],
+    "rol": "grasa para sofreir y ligar",
+    "esencialidad": "baja",
+    "sustituible": true,
+    "sustitutos": ["aceite de oliva", "margarina", "aceite + pizca de sal"],
+    "impacto_si_falta": "Sabor menos lacteo; el aceite cumple para saltear."
+  },
+  {
+    "ingrediente": "arroz arborio",
+    "alias": ["arroz para risotto", "arroz carnaroli"],
+    "rol": "almidon para cremosidad del risotto",
+    "esencialidad": "alta",
+    "sustituible": true,
+    "sustitutos": ["arroz carnaroli", "arroz bomba", "arroz redondo"],
+    "impacto_si_falta": "Un arroz de grano largo no suelta almidon; usa grano redondo o cambia de plato."
+  }
+]
