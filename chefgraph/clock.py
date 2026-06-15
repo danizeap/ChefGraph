@@ -10,12 +10,14 @@ Robustez (tras revision adversarial):
   - Freno por paso: como mucho `max_checkins` avisos seguidos en el mismo paso; se reinicia al
     cambiar de paso o con actividad real del usuario.
   - Guarda de actividad: si el usuario interactua mientras se procesa el check-in, se descarta.
+  - Un fallo transitorio (red/LLM) NO mata el hilo: se registra y se sigue vigilando.
 """
 
 from __future__ import annotations
 
 import threading
 import time
+import traceback
 from typing import Callable, Optional
 
 from .silence import SILENCIO_MAX_CHECKINS, debe_disparar
@@ -56,31 +58,38 @@ class RelojSesion:
 
     def _run(self) -> None:
         while not self._stop.wait(self.intervalo):
-            snap = self.cg.snapshot_silencio()
-            if snap["fase"] != "cocina_activa":
+            try:
+                self._tick()
+            except Exception:  # un fallo transitorio no debe matar el reloj de forma silenciosa
+                traceback.print_exc()
                 self._ultimo = time.monotonic()
-                self._paso = None
-                self._disparos = 0
-                continue
-            if snap["paso_id"] != self._paso:  # cambio de paso: reiniciar contador y freno
-                self._paso = snap["paso_id"]
-                self._disparos = 0
-                self._ultimo = time.monotonic()
-                continue
-            if not snap["critico"]:
-                self._ultimo = time.monotonic()
-                continue
-            elapsed = time.monotonic() - self._ultimo
-            if not debe_disparar(
-                fase=snap["fase"], ventana=snap["ventana"], critico=snap["critico"],
-                elapsed=elapsed, disparos=self._disparos, max_checkins=self.max_checkins,
-            ):
-                continue
-            marca = self._ultimo
-            resp = self.cg.turno(EVENTO_SILENCIO)
-            if self._ultimo != marca:  # el usuario interactuo mientras se procesaba: descartar
-                continue
+
+    def _tick(self) -> None:
+        snap = self.cg.snapshot_silencio()
+        if snap["fase"] != "cocina_activa":
             self._ultimo = time.monotonic()
-            self._disparos += 1
-            if resp:
-                self.on_checkin(resp)
+            self._paso = None
+            self._disparos = 0
+            return
+        if snap["paso_id"] != self._paso:  # cambio de paso: reiniciar contador y freno
+            self._paso = snap["paso_id"]
+            self._disparos = 0
+            self._ultimo = time.monotonic()
+            return
+        if not snap["critico"]:
+            self._ultimo = time.monotonic()
+            return
+        elapsed = time.monotonic() - self._ultimo
+        if not debe_disparar(
+            fase=snap["fase"], ventana=snap["ventana"], critico=snap["critico"],
+            elapsed=elapsed, disparos=self._disparos, max_checkins=self.max_checkins,
+        ):
+            return
+        marca = self._ultimo
+        resp = self.cg.turno(EVENTO_SILENCIO)
+        if self._ultimo != marca:  # el usuario interactuo mientras se procesaba: descartar
+            return
+        self._ultimo = time.monotonic()
+        self._disparos += 1
+        if resp:
+            self.on_checkin(resp)
