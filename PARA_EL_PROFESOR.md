@@ -8,6 +8,10 @@ Pero hay una segunda capa que nos importa que veas: **lo construimos de principi
 el framework SDD+ que montamos **sobre el SDD que tú nos compartiste**. Por eso te proponemos evaluarlo
 en dos pasos: **primero el proceso (Drydock), luego la demo.**
 
+> ⚡ **Lo más rápido:** copia el prompt de [`docs/PROMPT_PROFESOR.md`](docs/PROMPT_PROFESOR.md) y pégalo
+> en Claude Code con el repo abierto — te da el tour de Drydock, configura tu clave y deja la demo viva
+> en su propia ventana (sin que se caiga la conexión).
+
 ---
 
 ## 1) Drydock primero — ábrelo en Claude Code (≈5 min) ⭐

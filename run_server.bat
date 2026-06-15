@@ -1,21 +1,13 @@
 @echo off
-REM Lanza el servidor web de ChefGraph (Nivel 3) de forma estable.
-REM Haz doble clic en este archivo, o ejecutalo desde una terminal.
-REM Deja esta ventana ABIERTA mientras lo uses; cierrala para parar el servidor.
-
+REM ChefGraph — arranca el servidor web (Nivel 3) y lo mantiene VIVO en esta ventana.
+REM Doble clic, o ejecutalo en una terminal. Dejalo ABIERTO mientras lo uses.
+REM Usa la configuracion de .env (LLM_PROVIDER, OPENAI_API_KEY, PRE_/ACTIVE_COOKING_MODEL).
 cd /d "%~dp0"
-set LLM_PROVIDER=openai
-set PRE_COOKING_MODEL=gpt-5.5
-set ACTIVE_COOKING_MODEL=gpt-5.5
-
 echo.
-echo  ChefGraph esta arrancando...
-echo  Abre en tu navegador:  http://127.0.0.1:8000
+echo  ChefGraph arrancando...   abre en tu navegador:  http://127.0.0.1:8000
 echo  (cierra esta ventana para parar el servidor)
 echo.
-
 python -m uvicorn server:app --host 127.0.0.1 --port 8000
-
 echo.
-echo  El servidor se detuvo. Revisa los mensajes de arriba si fue por un error.
+echo  El servidor se detuvo. Si fue por un error, revisa los mensajes de arriba.
 pause
