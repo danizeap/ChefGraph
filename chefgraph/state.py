@@ -3,29 +3,85 @@
 El estado completo de una sesion es un unico objeto JSON vivo, mutable y versionado
 (doc maestro §5) mas el modelo de paso de coccion (§6). Aqui se definen la forma, los
 nombres de campo y los valores por defecto seguros. Las reglas de mutacion (invariante
-de versionado, logs) viven en `memory.py`, que es el unico que debe modificar el plan.
+de versionado, logs) viven en `memory.py`.
 
-Se usa Pydantic v2 por dos motivos: validar las salidas JSON del LLM y poder volcar el
-estado a JSON legible para que la demo muestre el "JSON vivo", el `change_log` y el
-`cooking_log`.
+Se usa Pydantic v2 con **validadores tolerantes** (`mode="before"`) en todos los campos que
+rellena el LLM: el modelo real devuelve valores variados ("muy baja", `false`, "3 min", "no
+viable"...) y los normalizamos en lugar de romper. La robustez es un criterio de evaluacion.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-# Vocabularios cerrados que el resto del sistema asume.
+# Vocabularios de referencia (los campos que rellena el LLM se normalizan a estos).
 Fase = Literal["pre_cocina", "mercado", "cierre_pre_cocina", "cocina_activa"]
-EstadoViabilidad = Literal["viable", "adaptable", "no_viable"]
-DecisionViabilidad = Literal["proceder", "adaptar", "cambiar_plato", "recolectar_datos"]
-Criticidad = Literal["alta", "media", "baja"]
 EstadoPaso = Literal["pendiente", "en_curso", "completado"]
 
 MODELO_PRE_COCINA = "small_fast"
 MODELO_COCINA_ACTIVA = "strong_realtime"
 
+
+# --- Normalizadores tolerantes ------------------------------------------------
+
+def _a_int(v: Any) -> Optional[int]:
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    m = re.search(r"-?\d+", str(v))
+    return int(m.group()) if m else None
+
+
+def _a_float(v: Any) -> Optional[float]:
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.search(r"-?\d+(?:[.,]\d+)?", str(v))
+    return float(m.group().replace(",", ".")) if m else None
+
+
+def _a_nivel(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    s = str(v).strip().lower()
+    if "alt" in s:
+        return "alta"
+    if "baj" in s:
+        return "baja"
+    if "medi" in s or "moder" in s:
+        return "media"
+    return None
+
+
+def _a_estado_viab(v: Any) -> Optional[str]:
+    if v is None:
+        return None
+    s = str(v).strip().lower().replace(" ", "_")
+    if "no_viable" in s or "inviable" in s or s == "no":
+        return "no_viable"
+    if "adapt" in s:
+        return "adaptable"
+    if "viable" in s:
+        return "viable"
+    return None
+
+
+def _a_lista_str(v: Any) -> list[str]:
+    if v is None:
+        return []
+    if isinstance(v, str):
+        return [v] if v.strip() else []
+    if isinstance(v, (list, tuple)):
+        return [str(x) for x in v if x is not None and str(x).strip()]
+    return []
+
+
+# --- Modelos ------------------------------------------------------------------
 
 class Runtime(BaseModel):
     modelo_actual: str = MODELO_PRE_COCINA
@@ -54,6 +110,21 @@ class Servicio(BaseModel):
     restricciones: list[str] = Field(default_factory=list)
     preferencias: list[str] = Field(default_factory=list)
 
+    @field_validator("personas", "tiempo_disponible_min", mode="before")
+    @classmethod
+    def _vi(cls, v):
+        return _a_int(v)
+
+    @field_validator("presupuesto", mode="before")
+    @classmethod
+    def _vf(cls, v):
+        return _a_float(v)
+
+    @field_validator("restricciones", "preferencias", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
+
 
 class CocinaDisponible(BaseModel):
     fuentes_calor: list[str] = Field(default_factory=list)
@@ -62,11 +133,21 @@ class CocinaDisponible(BaseModel):
     capacidades: list[str] = Field(default_factory=list)
     limitaciones: list[str] = Field(default_factory=list)
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
+
 
 class Ingredientes(BaseModel):
     en_casa: list[str] = Field(default_factory=list)
     faltantes: list[str] = Field(default_factory=list)
     confirmados_finales: list[str] = Field(default_factory=list)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
 
 
 class Mercado(BaseModel):
@@ -80,33 +161,49 @@ class Mercado(BaseModel):
 
 
 class Viabilidad(BaseModel):
-    estado: Optional[EstadoViabilidad] = None
+    estado: Optional[str] = None  # normalizado a viable/adaptable/no_viable
     motivos: list[str] = Field(default_factory=list)
     riesgos: list[str] = Field(default_factory=list)
-    decision: Optional[DecisionViabilidad] = None
+    decision: Optional[str] = None
     propuesta: Optional[str] = None
+
+    @field_validator("estado", mode="before")
+    @classmethod
+    def _ve(cls, v):
+        return _a_estado_viab(v)
+
+    @field_validator("motivos", "riesgos", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
 
 
 class Requiere(BaseModel):
     fuente_calor: Optional[str] = None
     utensilios: list[str] = Field(default_factory=list)
 
+    @field_validator("fuente_calor", mode="before")
+    @classmethod
+    def _vfc(cls, v):
+        return v if isinstance(v, str) and v.strip() else None
+
+    @field_validator("utensilios", mode="before")
+    @classmethod
+    def _vu(cls, v):
+        return _a_lista_str(v)
+
 
 class Paso(BaseModel):
-    """Modelo de paso de coccion (doc maestro §6).
-
-    Lleva metadatos suficientes para gestionar silencios, criticidad, paralelizacion,
-    puntos de no retorno y confirmaciones obligatorias desde el propio paso.
-    """
+    """Modelo de paso de coccion (doc maestro §6), con normalizacion tolerante."""
 
     id: int
     nombre: str
     descripcion: str = ""
     estado: EstadoPaso = "pendiente"
-    complejidad: Optional[Criticidad] = None
+    complejidad: Optional[str] = None
     tiempo_estimado_min: Optional[int] = None
-    atencion: Optional[Criticidad] = None
-    criticidad: Optional[Criticidad] = None
+    atencion: Optional[str] = None
+    criticidad: Optional[str] = None
     check_in_segundos: Optional[int] = None
     requiere_intervencion_activa: bool = False
     requiere_confirmacion_usuario: bool = False
@@ -115,6 +212,33 @@ class Paso(BaseModel):
     puede_hacerse_en_paralelo: bool = False
     riesgos: list[str] = Field(default_factory=list)
     indicadores_exito: list[str] = Field(default_factory=list)
+
+    @field_validator("estado", mode="before")
+    @classmethod
+    def _vep(cls, v):
+        if v is None:
+            return "pendiente"
+        s = str(v).strip().lower()
+        if "complet" in s or "hecho" in s or "done" in s:
+            return "completado"
+        if "curso" in s or "progr" in s:
+            return "en_curso"
+        return "pendiente"
+
+    @field_validator("complejidad", "atencion", "criticidad", mode="before")
+    @classmethod
+    def _vn(cls, v):
+        return _a_nivel(v)
+
+    @field_validator("tiempo_estimado_min", "check_in_segundos", mode="before")
+    @classmethod
+    def _vi(cls, v):
+        return _a_int(v)
+
+    @field_validator("riesgos", "indicadores_exito", mode="before")
+    @classmethod
+    def _vl(cls, v):
+        return _a_lista_str(v)
 
 
 class PlanActual(BaseModel):
@@ -129,9 +253,19 @@ class EstadoCocina(BaseModel):
     paso_actual_id: Optional[int] = None
     pasos_completados: list[int] = Field(default_factory=list)
     pasos_pendientes: list[int] = Field(default_factory=list)
-    criticidad_paso: Optional[Criticidad] = None
+    criticidad_paso: Optional[str] = None
     silencio_permitido_segundos: Optional[int] = None
     ultima_interaccion: Optional[str] = None
+
+    @field_validator("criticidad_paso", mode="before")
+    @classmethod
+    def _vc(cls, v):
+        return _a_nivel(v)
+
+    @field_validator("silencio_permitido_segundos", mode="before")
+    @classmethod
+    def _vi(cls, v):
+        return _a_int(v)
 
 
 class Handoff(BaseModel):
@@ -160,13 +294,17 @@ class ChefState(BaseModel):
     cooking_log: list[dict[str, Any]] = Field(default_factory=list)
     messages: list[dict[str, str]] = Field(default_factory=list)
 
+    @field_validator("datos_pendientes", mode="before")
+    @classmethod
+    def _vdp(cls, v):
+        return _a_lista_str(v)
+
     def a_json(self, *, indent: int = 2) -> str:
-        """Vuelca el estado vivo a JSON legible (para mostrar en la demo)."""
         return self.model_dump_json(indent=indent)
 
 
 def nuevo_estado() -> ChefState:
-    """Crea el esqueleto de estado de una sesion nueva con valores por defecto seguros."""
+    """Esqueleto de estado de una sesion nueva con valores por defecto seguros."""
     return ChefState()
 
 

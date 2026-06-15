@@ -57,12 +57,14 @@ ESCENARIOS: dict[str, list[str]] = {
         "Entiendo, como lo hacemos viable?",
     ],
     "caso4": [
-        "Estoy haciendo una salsa de tomate con ajo para 2, nivel principiante, tengo todo en casa, una hornilla y sarten.",
+        "Estoy haciendo una salsa de tomate con ajo para 2, nivel principiante, tengo todo en casa, una hornilla y una sarten.",
+        "Vale, generame el plan paso a paso.",
         "Delantal puesto, listo, empecemos!",
         "Se me quemo el ajo! que hago?",
     ],
     "caso5": [
-        "Quiero hacer un filete con cebolla pochada para 2, nivel intermedio, tengo todo, hornilla y sarten.",
+        "Quiero hacer un filete con cebolla pochada para 2, nivel intermedio, tengo todo, una hornilla y una sarten.",
+        "Generame el plan, por favor.",
         "Listo, delantal puesto, empecemos!",
         "Estoy cortando la cebolla, voy lento.",
         "Vale, ahora estoy sellando la carne.",

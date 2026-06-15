@@ -20,14 +20,14 @@
 
 ## Demo + prueba
 - [x] `app.py` — demo de CLI (interactiva + `--scenario caso1`)
-- [ ] Conseguir que el **Caso 1** funcione de extremo a extremo (intención → mercado → reevaluación → delantal → activa → cierre)
+- [x] Conseguir que el **Caso 1** funcione de extremo a extremo (intención → mercado → reevaluación → delantal → activa → cierre)
 - [x] `tests/test_state.py`, `tests/test_routes.py`, `tests/test_scenarios.py`
-- [ ] Grabar `examples/conversation_full_market.md` con la clave real de OpenAI
-- [ ] Casos 2–5 (no viable, escala, error a mitad de cocción, silencio) como ejecuciones/tests de escenario
+- [x] Grabar `examples/conversation_full_market.md` con la clave real de OpenAI
+- [x] Casos 2–5 (no viable, escala, error a mitad de cocción, silencio) ejecutados en vivo → `examples/`
 - [x] `demo.ipynb` — notebook que ejecuta la demo guionizada con el JSON vivo / change_log / cooking_log visibles
 
 ## Exhibición + cierre
 - [x] Incorporar Drydock en vivo dentro del repositorio (skills/comandos/agentes de `.claude/` + hooks)
-- [ ] `python scripts/sdd.py verify chefgraph-mvp` pasa correctamente
+- [x] `python scripts/sdd.py verify chefgraph-mvp` pasa correctamente
 - [x] El subagente `verifier` revisa el diff + tests + evidencia (PASS WITH OPEN QUESTIONS → hallazgos corregidos)
-- [ ] Pulido de README/DRYDOCK + commit final
+- [x] Pulido de README/DRYDOCK + commit final

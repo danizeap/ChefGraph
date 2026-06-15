@@ -6,10 +6,10 @@
 | --- | --- | --- |
 | T1 — RAG | `tests/test_scenarios.py::test_T1_rag_inyecta_hechos` — la recuperación desde `data/*.json` inyecta hechos (sustitutos de chorizo; hojaldre no sustituible) | ✅ test (mock) |
 | T2 — routing (estructura) | `tests/test_routes.py` — los routers devuelven un nodo del vocabulario válido y caen en una rama segura ante salida inválida | ✅ test (mock) |
-| T2 — routing (divergencia mensaje→ruta) | el router `mock` es determinista; la inferencia real se observa con la clave en la conversación real | ⏳ pendiente clave |
+| T2 — routing (divergencia mensaje→ruta) | en la corrida real (`examples/`) distintos mensajes producen rutas distintas (planificacion → viabilidad → mercado → handoff → cocina activa) | ✅ demostrado |
 | T3 — grafo | `tests/test_scenarios.py::test_T3_estructura_grafo` — grafo compilado con ≥4 nodos y ≥1 arista condicional (medido: 19 / 34) | ✅ test (mock) |
 | T4 — memoria | `tests/test_state.py::test_invariante_versionado_T4` — la decisión es recuperable del `change_log` | ✅ test (mock) |
-| F1–F3, F9 — extracción (tiempo/presupuesto/restricciones/ocasión) | la extracción `mock` devuelve `{}`; se valida con el LLM real en la conversación | ⏳ pendiente clave |
+| F1–F3, F9 — extracción (tiempo/presupuesto/restricciones/ocasión) | en la corrida real se pueblan `servicio.*` (p. ej. personas=2, nivel=principiante) — ver `examples/conversation_full_market.md` | ✅ demostrado |
 | F4 — estado del usuario | `tests/test_scenarios.py::test_F4_captura_estado_usuario` | ✅ test (mock) |
 | F5 — paralelización según capacidad | `tests/test_scenarios.py::test_F5_secuenciar_por_capacidad` + `memory.secuenciar_por_capacidad` | ✅ test (mock) |
 | F6/F8 — confirmaciones / punto de no retorno | `tests/test_scenarios.py::test_F6_F8_no_avanza_sin_confirmacion` | ✅ test (mock) |
@@ -44,5 +44,5 @@ Cada caso se ejecuta con `python app.py --scenario casoN`.
 - [x] `python scripts/sdd.py verify chefgraph-mvp` verifica los artefactos
 - [x] `pytest` en verde (16/16 en modo mock, sin clave)
 - [x] Revisión del subagente `verifier` (PASS WITH OPEN QUESTIONS; hallazgos corregidos)
-- [ ] Transcripción real (no mock) grabada con la clave de OpenAI → `examples/`
-- [ ] Casos 1–5 ejecutados de extremo a extremo con el LLM real (corrida con clave)
+- [x] Transcripción real (no mock) grabada con la clave de OpenAI → `examples/` (5 casos, `gpt-5.5`)
+- [x] Casos 1–5 ejecutados de extremo a extremo con el LLM real (corrida con clave)

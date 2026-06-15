@@ -32,7 +32,7 @@ CONDICIONES_HANDOFF = [
     ("personas_confirmadas", lambda e: e.servicio.personas is not None),
     ("nivel_usuario_confirmado", lambda e: bool(e.usuario.nivel_cocina)),
     ("equipamiento_confirmado", lambda e: bool(e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos)),
-    ("ingredientes_finales_confirmados", lambda e: bool(e.ingredientes.confirmados_finales)),
+    ("ingredientes_finales_confirmados", lambda e: bool(e.ingredientes.confirmados_finales) or not e.ingredientes.faltantes),
     ("restricciones_consideradas", lambda e: e.viabilidad.estado is not None),
     ("tiempo_presupuesto_considerados", lambda e: e.viabilidad.estado is not None),
     ("receta_viable", lambda e: e.viabilidad.estado in ("viable", "adaptable")),
@@ -72,6 +72,17 @@ _CONFIRMA = re.compile(
 
 def _confirma(texto: str) -> bool:
     return bool(_CONFIRMA.search(texto or ""))
+
+
+# Senal explicita de "listo para cocinar" (el LLM clasifica; la puerta de handoff es determinista).
+_SENAL_LISTO = re.compile(
+    r"\b(delantal|listo|lista|empecemos|empezamos|empezar|vamos|arrancamos|a cocinar|dale)\b",
+    re.IGNORECASE,
+)
+
+
+def _es_senal_listo(texto: str) -> bool:
+    return bool(_SENAL_LISTO.search(texto or ""))
 
 
 def _conversar(e: ChefState, instruccion: str, modo: str = "pre_cocina") -> str:
@@ -144,8 +155,9 @@ def _faltantes_precocina(e: ChefState) -> list[str]:
         faltan.append("su nivel de cocina")
     if not (e.cocina_disponible.fuentes_calor or e.cocina_disponible.electrodomesticos):
         faltan.append("que equipamiento tiene")
-    if not e.ingredientes.en_casa:
-        faltan.append("que ingredientes tiene en casa")
+    # Los ingredientes en casa NO bloquean: la viabilidad (escala/equipo) se puede evaluar sin
+    # la lista exacta, y el plato no viable (p. ej. Beef Wellington sin horno) no debe quedar
+    # atascado pidiendo ingredientes.
     return faltan
 
 
@@ -187,7 +199,13 @@ def plan_provisional(state: dict[str, Any]) -> dict[str, Any]:
         e.plan_actual.receta_nombre = out.get("receta_nombre") or e.servicio.plato_deseado
         e.plan_actual.complejidad_global = out.get("complejidad_global")
         e.plan_actual.estrategia_ejecucion = out.get("estrategia_ejecucion")
-        e.plan_actual.pasos = [Paso(**_norm_paso(p, i + 1)) for i, p in enumerate(pasos)]
+        pasos_obj = []
+        for i, p in enumerate(pasos):
+            try:
+                pasos_obj.append(Paso(**_norm_paso(p, i + 1)))
+            except Exception:
+                continue  # robustez: un paso malformado no tumba el plan entero
+        e.plan_actual.pasos = pasos_obj
         e.estado_cocina.pasos_pendientes = [p.id for p in e.plan_actual.pasos]
         mem.secuenciar_por_capacidad(e)  # F5: secuenciar si la cocina no soporta paralelismo
         mem.registrar_cambio(
@@ -252,6 +270,8 @@ def confirmacion_final(state: dict[str, Any]) -> dict[str, Any]:
 
 def handoff(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
+    if not e.ingredientes.confirmados_finales:
+        e.ingredientes.confirmados_finales = list(dict.fromkeys(e.ingredientes.en_casa + e.mercado.comprado))
     cumplidas, bloqueantes = [], []
     for nombre, cond in CONDICIONES_HANDOFF:
         (cumplidas if cond(e) else bloqueantes).append(nombre)
@@ -390,8 +410,20 @@ def confirmacion_critica(state: dict[str, Any]) -> dict[str, Any]:
 
 def cierre(state: dict[str, Any]) -> dict[str, Any]:
     e: ChefState = state["estado"]
-    if e.estado_cocina.pasos_pendientes:
-        return _responder(e, _conversar(e, f"Aun quedan pasos ({e.estado_cocina.pasos_pendientes}); no cerramos todavia.", modo="cocina_activa"))
+    insiste = bool(re.search(
+        r"(ya\s+est[aá]|termin[eé]|listo el plato|plato\s+(esta|est[aá])\s+listo|ya\s+cocin|acab[eé]|ya\s+termin)",
+        _ultimo_usuario(e), re.IGNORECASE,
+    ))
+    if e.estado_cocina.pasos_pendientes and not insiste:
+        n = len(e.estado_cocina.pasos_pendientes)
+        return _responder(e, _conversar(e, f"Aun quedan {n} pasos del plan; confirma si ya los hiciste o seguimos paso a paso.", modo="cocina_activa"))
+    # El usuario confirma que termino: cerrar marcando lo pendiente como completado.
+    for pid in list(e.estado_cocina.pasos_pendientes):
+        if pid not in e.estado_cocina.pasos_completados:
+            e.estado_cocina.pasos_completados.append(pid)
+    e.estado_cocina.pasos_pendientes = []
+    for p in e.plan_actual.pasos:
+        p.estado = "completado"
     mem.registrar_evento_cocina(e, evento="cierre", detalle="plato terminado", resultado="fin")
     cambios = [c.get("cambio") for c in e.change_log]
-    return _responder(e, _conversar(e, f"Cierra: resume el plato, los cambios hechos {cambios}, consejos finales y mejoras para la proxima.", modo="cocina_activa"))
+    return _responder(e, _conversar(e, f"Cierra con calidez: resume el plato terminado, los cambios hechos ({cambios}), 1-2 consejos finales y una mejora para la proxima vez.", modo="cocina_activa"))

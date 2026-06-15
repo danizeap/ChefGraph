@@ -55,13 +55,23 @@ def aplicar_updates(estado: ChefState, updates: dict[str, Any]) -> ChefState:
     """
     if not updates:
         return estado
+    # Intento completo.
     base = estado.model_dump()
     _deep_merge(base, updates)
     try:
         return cargar_estado(base)
-    except Exception as e:
-        print(f"[ChefGraph] updates ignorados (no validan): {type(e).__name__}")
-        return estado
+    except Exception:
+        pass
+    # Fallback granular: aplica clave por clave; descarta SOLO las que no validan.
+    out = estado
+    for k, v in updates.items():
+        b = out.model_dump()
+        _deep_merge(b, {k: v})
+        try:
+            out = cargar_estado(b)
+        except Exception as e:
+            print(f"[ChefGraph] update '{k}' ignorado: {type(e).__name__}")
+    return out
 
 
 def registrar_cambio(
