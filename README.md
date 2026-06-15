@@ -12,6 +12,9 @@ rescata los errores*.
 Creado para el proyecto final de agente conversacional de LangGraph, y desarrollado con
 **Desarrollo Guiado por Especificaciones (Spec-Driven Development)** mediante [Drydock](docs/DRYDOCK.md).
 
+> 👩‍🏫 **¿Eres el profesor?** Empieza por **[`PARA_EL_PROFESOR.md`](PARA_EL_PROFESOR.md)** — primero ver
+> Drydock en Claude Code, luego ejecutar la demo. Todo en minutos.
+
 ---
 
 ## Cómo evaluar este proyecto
