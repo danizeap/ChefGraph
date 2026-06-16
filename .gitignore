@@ -27,7 +27,12 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Memoria persistida entre sesiones (local, nunca se commitea)
+data/*.local.json
+examples/*.local.json
+
 # scratch/temporales de desarrollo
 _pt.txt
 _tmp_*
 _check_*
+_smoke_*

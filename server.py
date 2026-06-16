@@ -64,6 +64,11 @@ async def _safe_send(sock: WebSocket, data: dict) -> bool:
         return False
 
 
+def _msg(tipo: str, cg: ChefGraph, texto: str) -> dict:
+    """Payload del WebSocket: el texto del chef + un snapshot del estado vivo para pintar la barra lateral."""
+    return {"tipo": tipo, "fase": cg.estado.fase_actual, "texto": texto, "estado": cg.snapshot_ui()}
+
+
 @app.websocket("/ws")
 async def ws(sock: WebSocket) -> None:
     await sock.accept()
@@ -107,7 +112,7 @@ async def ws(sock: WebSocket) -> None:
                 if ultimo != marca:  # el usuario escribio mientras se procesaba: descartar
                     continue
                 ultimo = time.monotonic(); disparos += 1
-                if resp and not await _safe_send(sock, {"tipo": "checkin", "fase": snap["fase"], "texto": resp}):
+                if resp and not await _safe_send(sock, _msg("checkin", cg, resp)):
                     return  # socket cerrado
             except asyncio.CancelledError:
                 return
@@ -118,9 +123,10 @@ async def ws(sock: WebSocket) -> None:
     tarea = asyncio.create_task(reloj())
     try:
         if reanudada:
-            await sock.send_json({"tipo": "sistema", "fase": cg.estado.fase_actual, "texto": "Reconectado: seguimos donde estábamos."})
+            await sock.send_json(_msg("sistema", cg, "Reconectado: seguimos donde estábamos."))
         else:
-            await sock.send_json({"tipo": "chef", "fase": cg.estado.fase_actual, "texto": WELCOME})
+            await sock.send_json(_msg("chef", cg, WELCOME))
+            await sock.send_json(_msg("sistema", cg, "Sugerencia: escribe «demo» para ver el check-in automático por silencio en ~5 s."))
         while True:
             try:
                 msg = await sock.receive_text()
@@ -130,17 +136,17 @@ async def ws(sock: WebSocket) -> None:
             if msg.strip().lower() in ("demo", "/demo"):
                 texto = await asyncio.to_thread(cg.iniciar_demo_cocina)
                 ultimo = time.monotonic()
-                if not await _safe_send(sock, {"tipo": "chef", "fase": cg.estado.fase_actual, "texto": texto}):
+                if not await _safe_send(sock, _msg("chef", cg, texto)):
                     break
                 continue
             try:
                 resp = await turno(msg)
             except Exception:  # un error en un turno NO cierra la conexion
                 traceback.print_exc()
-                await _safe_send(sock, {"tipo": "sistema", "texto": "Ups, hubo un error procesando eso. Sigo aquí — prueba otra vez."})
+                await _safe_send(sock, _msg("sistema", cg, "Ups, hubo un error procesando eso. Sigo aquí — prueba otra vez."))
                 continue
             ultimo = time.monotonic()
-            if not await _safe_send(sock, {"tipo": "chef", "fase": cg.estado.fase_actual, "texto": resp}):
+            if not await _safe_send(sock, _msg("chef", cg, resp)):
                 break
     finally:
         tarea.cancel()

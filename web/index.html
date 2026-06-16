@@ -5,19 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ChefGraph</title>
   <style>
-    :root { --bg:#fffaf3; --chef:#fff; --user:#ffe9c7; --checkin:#fde2e0; --accent:#c0392b; --done:#2e7d32; }
+    :root {
+      --bg:#fffaf3; --chef:#fff; --user:#ffe9c7; --checkin:#fde2e0; --accent:#c0392b; --done:#2e7d32;
+      --card:#fff; --side:#fcf6ee; --line:#f0e6da; --muted:#8a7f76;
+    }
     * { box-sizing: border-box; }
-    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
            background:var(--bg); color:#222; display:flex; flex-direction:column; height:100vh; }
-    header { background:var(--accent); color:#fff; padding:12px 16px; }
+    header { background:var(--accent); color:#fff; padding:12px 16px; flex-shrink:0; }
     header .t { font-size:18px; font-weight:700; }
+    header .s { font-size:12px; opacity:.85; margin-top:2px; }
     #fases { display:flex; gap:6px; margin-top:10px; }
     #fases .f { flex:1; text-align:center; font-size:12px; padding:6px 4px; border-radius:8px;
                 background:rgba(255,255,255,.18); opacity:.7; transition:all .2s; }
     #fases .f.activa { background:#fff; color:var(--accent); font-weight:700; opacity:1; }
     #fases .f.hecha { background:rgba(255,255,255,.4); opacity:1; }
+
+    #wrap { flex:1; display:flex; overflow:hidden; }
+    #main { flex:1; display:flex; flex-direction:column; min-width:0; }
     #chat { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
-    .msg { max-width:80%; padding:10px 13px; border-radius:14px; white-space:pre-wrap; line-height:1.45;
+    .msg { max-width:82%; padding:10px 13px; border-radius:14px; white-space:pre-wrap; line-height:1.45;
            box-shadow:0 1px 2px rgba(0,0,0,.06); }
     .user { align-self:flex-end; background:var(--user); border-bottom-right-radius:4px; }
     .chef { align-self:flex-start; background:var(--chef); border:1px solid #eee; border-bottom-left-radius:4px; }
@@ -25,30 +32,97 @@
     .checkin { align-self:flex-start; background:var(--checkin); border:1px solid #f5b7b1; border-left:3px solid var(--accent); }
     .sys { align-self:center; font-size:12px; color:#999; background:transparent; box-shadow:none; }
     .pensando { align-self:flex-start; color:#999; font-style:italic; background:transparent; box-shadow:none; }
-    form { display:flex; gap:8px; padding:12px; border-top:1px solid #eee; background:#fff; }
+    form { display:flex; gap:8px; padding:12px; border-top:1px solid #eee; background:#fff; flex-shrink:0; }
     input { flex:1; padding:11px 14px; border:1px solid #ccc; border-radius:10px; font-size:15px; }
     button { padding:11px 18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+
+    /* Barra lateral: el plan VIVO */
+    #side { width:344px; flex-shrink:0; overflow-y:auto; padding:14px; background:var(--side);
+            border-left:1px solid var(--line); display:flex; flex-direction:column; gap:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 13px;
+            box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    .card h3 { margin:0 0 9px; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+               color:var(--muted); font-weight:700; }
+    .badge { display:inline-block; color:#fff; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:700; }
+    .hint { margin-top:9px; font-size:12.5px; color:#6d635b; line-height:1.45; }
+    .row { font-size:13px; margin:4px 0; }
+    .row b { font-weight:600; }
+    .muted { color:var(--muted); font-size:12.5px; line-height:1.45; }
+    .chip { display:inline-block; background:#fbeee0; color:#8a5a2b; border-radius:8px; padding:2px 8px;
+            font-size:11.5px; margin:3px 4px 0 0; }
+    .chip.warn { background:var(--checkin); color:#a5342b; }
+    .paso { display:flex; align-items:flex-start; gap:8px; font-size:13px; padding:5px 0; border-top:1px dashed var(--line); }
+    .paso:first-child { border-top:0; }
+    .paso .dot { width:9px; height:9px; border-radius:50%; margin-top:4px; flex-shrink:0; background:#ccc; }
+    .paso .dot.alta { background:#c0392b; } .paso .dot.media { background:#e67e22; } .paso .dot.baja { background:#2e7d32; }
+    .paso .nm { flex:1; }
+    .paso .t { color:var(--muted); font-size:11.5px; }
+    .paso.cur .nm { font-weight:700; color:var(--accent); }
+    .paso.done { color:#b3a89f; } .paso.done .nm { text-decoration:line-through; }
+    .ing { font-size:13px; margin:4px 0; }
+    .ing s { color:var(--muted); }
+    @media (max-width:760px) {
+      #wrap { flex-direction:column; }
+      #side { width:auto; border-left:0; border-top:1px solid var(--line); max-height:44vh; }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="t">🍳 ChefGraph</div>
+    <div class="s">Planifica · Compra · Cocina — con un plan que se actualiza contigo.</div>
     <div id="fases">
       <div class="f" data-i="0">1 · Planificación</div>
       <div class="f" data-i="1">2 · Compras 🛒</div>
       <div class="f" data-i="2">3 · Cocina 👨‍🍳</div>
     </div>
   </header>
-  <div id="chat"></div>
-  <form id="f" autocomplete="off">
-    <input id="m" placeholder="Escribe… p. ej. 'quiero hacer pasta para 2, soy principiante'" autofocus />
-    <button>Enviar</button>
-  </form>
+
+  <div id="wrap">
+    <div id="main">
+      <div id="chat"></div>
+      <form id="f" autocomplete="off">
+        <input id="m" placeholder="Escribe… p. ej. 'quiero hacer pasta para 2, soy principiante'" autofocus />
+        <button>Enviar</button>
+      </form>
+    </div>
+
+    <aside id="side">
+      <div class="card">
+        <h3>¿Dónde estamos?</h3>
+        <span id="faseBadge" class="badge" style="background:#f5a623">📝 Planificación</span>
+        <div id="faseHint" class="hint"></div>
+      </div>
+      <div class="card">
+        <h3>Tu cocina</h3>
+        <div id="cocinaBody"><div class="muted">Cuéntame qué quieres cocinar, para cuántos, tu nivel y tu tiempo.</div></div>
+      </div>
+      <div class="card">
+        <h3>📋 Plan</h3>
+        <div id="planBody"><div class="muted">El plan aparecerá aquí cuando definamos la receta.</div></div>
+      </div>
+      <div class="card">
+        <h3>🧺 Ingredientes</h3>
+        <div id="ingBody"><div class="muted">Dime qué tienes en casa y qué te falta.</div></div>
+      </div>
+      <div class="card">
+        <h3>🔧 Ruta &amp; RAG</h3>
+        <div id="dbgBody" class="muted">—</div>
+      </div>
+    </aside>
+  </div>
+
   <script>
     const chat = document.getElementById('chat');
     const f = document.getElementById('f');
     const inp = document.getElementById('m');
     const fasesEl = [...document.querySelectorAll('#fases .f')];
+    const faseBadge = document.getElementById('faseBadge');
+    const faseHint = document.getElementById('faseHint');
+    const cocinaBody = document.getElementById('cocinaBody');
+    const planBody = document.getElementById('planBody');
+    const ingBody = document.getElementById('ingBody');
+    const dbgBody = document.getElementById('dbgBody');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 
     let sid = localStorage.getItem('chefgraph_sid');
@@ -57,12 +131,105 @@
       localStorage.setItem('chefgraph_sid', sid);
     }
 
-    const FASE_IDX = { pre_cocina: 0, cierre_pre_cocina: 0, mercado: 1, cocina_activa: 2 };
+    const FASES = {
+      pre_cocina:        { n:0, color:'#f5a623', label:'📝 Planificación',
+                           hint:'Cuéntame qué quieres cocinar, para cuántas personas, tu nivel y el tiempo que tienes.' },
+      cierre_pre_cocina: { n:0, color:'#3498db', label:'🔵 Listo para cocinar',
+                           hint:'Cuando tengas todo y estés en casa, dime «listo» para ponerte el delantal y empezar.' },
+      mercado:           { n:1, color:'#e67e22', label:'🛒 Compras',
+                           hint:'Ve a por lo que falta. Avísame si algo no estaba y qué compraste: te busco una sustitución.' },
+      cocina_activa:     { n:2, color:'#27ae60', label:'👨‍🍳 Cocina',
+                           hint:'Sigue los pasos. Si te quedas en silencio en un paso crítico, te hago un check-in automático.' },
+    };
+
+    function esc(t) { const d = document.createElement('div'); d.textContent = (t == null ? '' : String(t)); return d.innerHTML; }
+
     function setFase(fase) {
-      const i = FASE_IDX[fase];
-      if (i === undefined) return;
-      fasesEl.forEach((el, j) => { el.classList.toggle('activa', j === i); el.classList.toggle('hecha', j < i); });
+      const info = FASES[fase];
+      if (!info) return;
+      fasesEl.forEach((el, j) => { el.classList.toggle('activa', j === info.n); el.classList.toggle('hecha', j < info.n); });
+      faseBadge.textContent = info.label;
+      faseBadge.style.background = info.color;
+      faseHint.textContent = info.hint;
     }
+
+    function renderEstado(s) {
+      if (!s) return;
+      if (s.fase) setFase(s.fase);
+
+      // Tu cocina (usuario + servicio)
+      const u = s.usuario || {}, sv = s.servicio || {};
+      let c = '';
+      if (sv.plato) {
+        const partes = [];
+        if (sv.personas) partes.push(sv.personas + ' pers.');
+        if (sv.tiempo) partes.push(sv.tiempo + ' min');
+        c += '<div class="row"><b>' + esc(sv.plato) + '</b>' + (partes.length ? ' · <span class="muted">' + partes.join(' · ') + '</span>' : '') + '</div>';
+      }
+      const id = [];
+      if (u.nivel) id.push('Nivel: ' + esc(u.nivel));
+      if (u.rol) id.push('Rol: ' + esc(u.rol));
+      if (id.length) c += '<div class="muted">' + id.join(' · ') + '</div>';
+      let chips = '';
+      (sv.restricciones || []).forEach(r => { chips += '<span class="chip">' + esc(r) + '</span>'; });
+      if (u.estres === 'alto') chips += '<span class="chip warn">⚡ Estrés alto</span>';
+      if (u.manos_ocupadas) chips += '<span class="chip warn">🤲 Manos ocupadas</span>';
+      if (u.respuestas_cortas) chips += '<span class="chip">📝 Respuestas cortas</span>';
+      if (chips) c += '<div>' + chips + '</div>';
+      cocinaBody.innerHTML = c || '<div class="muted">Cuéntame qué quieres cocinar, para cuántos, tu nivel y tu tiempo.</div>';
+
+      // Plan
+      const pl = s.plan || {}, pasos = pl.pasos || [];
+      if (pasos.length) {
+        let h = '<div class="row"><b>' + esc(pl.receta || 'Plan') + '</b>' + (pl.complejidad ? ' · <span class="muted">' + esc(pl.complejidad) + '</span>' : '') + '</div>';
+        pasos.forEach(p => {
+          const cur = p.id === pl.paso_actual && p.estado !== 'completado';
+          const done = p.estado === 'completado';
+          const cls = 'paso' + (cur ? ' cur' : '') + (done ? ' done' : '');
+          const dot = 'dot ' + (p.criticidad || '');
+          const t = p.tiempo ? '<span class="t">' + p.tiempo + ' min</span>' : '';
+          h += '<div class="' + cls + '"><span class="' + dot + '"></span>' +
+               '<span class="nm">' + (cur ? '→ ' : '') + esc(p.nombre) + '</span>' + t + '</div>';
+        });
+        planBody.innerHTML = h;
+      } else {
+        planBody.innerHTML = '<div class="muted">El plan aparecerá aquí cuando definamos la receta.</div>';
+      }
+
+      // Ingredientes
+      const ing = s.ingredientes || {}, mer = s.mercado || {};
+      const have = new Set([...(ing.confirmados || []), ...(ing.en_casa || []), ...(mer.comprado || [])]);
+      const subs = mer.sustituciones || [];
+      const subDe = new Set(subs.map(x => x.de));
+      const faltan = (ing.faltantes || []).filter(x => !have.has(x) && !subDe.has(x));
+      const esp = ing.esperados || [];
+      const amtStr = (x) => x.cantidad ? ' <span class="t">(' + esc(x.cantidad) + (x.unidad ? ' ' + esc(x.unidad) : '') + ')</span>' : '';
+      let h = '';
+      if (esp.length) {
+        const vistos = new Set();
+        esp.forEach(x => {
+          const nm = x.nombre || ''; if (!nm) return;
+          vistos.add(nm);
+          if (subDe.has(nm)) { const sx = subs.find(z => z.de === nm) || {}; h += '<div class="ing">🔄 <s>' + esc(nm) + '</s> → <b>' + esc(sx.a) + '</b>' + amtStr(x) + '</div>'; }
+          else if (have.has(nm)) h += '<div class="ing">✅ ' + esc(nm) + amtStr(x) + '</div>';
+          else h += '<div class="ing">' + (x.esencial === false ? '🟡' : '🔴') + ' <b>' + esc(nm) + '</b>' + amtStr(x) + '</div>';
+        });
+        [...have].filter(i => !vistos.has(i)).sort().forEach(i => { h += '<div class="ing">✅ ' + esc(i) + '</div>'; });
+        faltan.filter(i => !vistos.has(i)).sort().forEach(i => { h += '<div class="ing">🔴 <b>' + esc(i) + '</b></div>'; });
+      } else {
+        [...have].sort().forEach(i => { h += '<div class="ing">✅ ' + esc(i) + '</div>'; });
+        faltan.sort().forEach(i => { h += '<div class="ing">🔴 <b>' + esc(i) + '</b></div>'; });
+        subs.forEach(x => { h += '<div class="ing">🔄 <s>' + esc(x.de) + '</s> → <b>' + esc(x.a) + '</b></div>'; });
+      }
+      ingBody.innerHTML = h || '<div class="muted">Dime qué tienes en casa y qué te falta.</div>';
+
+      // Debug: procedencia de la ruta + fuentes RAG (trazabilidad)
+      const ruta = s.ruta || {}, retr = s.retrieval || {};
+      const fuentes = (retr.sources || []).join(', ') || '—';
+      dbgBody.innerHTML = '<div class="row">Ruta: <b>' + esc(ruta.nodo || '—') + '</b> · <span class="t">' + esc(ruta.modo || '—') + '</span></div>'
+        + '<div class="muted" style="margin-top:3px">Fuentes RAG: ' + esc(fuentes) + '</div>';
+    }
+
     function add(text, cls) {
       const d = document.createElement('div');
       d.className = 'msg ' + cls; d.textContent = text;
@@ -76,7 +243,7 @@
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
         quitarPensando();
-        if (m.fase) setFase(m.fase);
+        if (m.estado) renderEstado(m.estado); else if (m.fase) setFase(m.fase);
         if (m.tipo === 'chef') add('🍳 ' + m.texto, 'chef' + (m.fase === 'cocina_activa' ? ' activa' : ''));
         else if (m.tipo === 'checkin') add('⏰🍳 ' + m.texto, 'checkin');
         else add(m.texto, 'sys');

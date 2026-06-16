@@ -89,6 +89,11 @@ def _a_lista_str(v: Any) -> list[str]:
 class Runtime(BaseModel):
     modelo_actual: str = MODELO_PRE_COCINA
     modo_operacion: str = "pre_cocina"
+    # Procedencia de la ultima decision de ruta (trazabilidad; inspirado en el `router_mode` de YesChef):
+    # "override_*" (regla determinista), "llm_<modelo>", "fallback_<Excp>", "anti_retroceso", "deterministico_silencio".
+    ruta_nodo: Optional[str] = None
+    ruta_modo: Optional[str] = None
+    ruta_razon: Optional[str] = None
 
 
 class EstadoUsuario(BaseModel):
@@ -146,11 +151,26 @@ class Ingredientes(BaseModel):
     en_casa: list[str] = Field(default_factory=list)
     faltantes: list[str] = Field(default_factory=list)
     confirmados_finales: list[str] = Field(default_factory=list)
+    # Ingredientes que la receta necesita idealmente, con cantidad/rol (informativo, idea de YesChef).
+    # NO bloquea el flujo: lo que de verdad falta es `faltantes`. Cada item: {nombre, cantidad, unidad, esencial}.
+    esperados: list[dict[str, Any]] = Field(default_factory=list)
 
-    @field_validator("*", mode="before")
+    @field_validator("en_casa", "faltantes", "confirmados_finales", mode="before")
     @classmethod
     def _vl(cls, v):
         return _a_lista_str(v)
+
+    @field_validator("esperados", mode="before")
+    @classmethod
+    def _ve(cls, v):
+        if v is None:
+            return []
+        if isinstance(v, dict):
+            v = [v]
+        if isinstance(v, (list, tuple)):
+            return [x if isinstance(x, dict) else {"nombre": str(x)}
+                    for x in v if x is not None and (isinstance(x, dict) or str(x).strip())]
+        return []
 
 
 class Mercado(BaseModel):
@@ -308,6 +328,10 @@ class ChefState(BaseModel):
     plan_actual: PlanActual = Field(default_factory=PlanActual)
     estado_cocina: EstadoCocina = Field(default_factory=EstadoCocina)
     handoff: Handoff = Field(default_factory=Handoff)
+    # Contexto RAG estructurado del turno (idea YesChef): {filtros, tecnicas, sustituciones, equipo, sources}.
+    retrieval_context: dict[str, Any] = Field(default_factory=dict)
+    # Copia (para inspeccion/UI) de la memoria persistida entre sesiones rehidratada al arrancar.
+    persisted_memory: dict[str, Any] = Field(default_factory=dict)
     datos_pendientes: list[str] = Field(default_factory=list)
     change_log: list[dict[str, Any]] = Field(default_factory=list)
     cooking_log: list[dict[str, Any]] = Field(default_factory=list)

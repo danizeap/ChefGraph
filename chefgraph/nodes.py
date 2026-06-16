@@ -133,6 +133,15 @@ def ingesta(state: dict[str, Any]) -> dict[str, Any]:
             # En cocina activa capturamos el estado del usuario (F4) y sellamos la hora real.
             e = _capturar_estado_usuario(e, msg)
             e.estado_cocina.ultima_interaccion = ahora_iso()
+        # RAG estructurado por turno: materializa contexto recuperado + fuentes en el estado (idea YesChef).
+        try:
+            e.retrieval_context = kb.recuperar_estructurado(
+                plato=e.servicio.plato_deseado, mensaje=msg, tecnica=msg,
+                nivel=e.usuario.nivel_cocina, criticidad=e.estado_cocina.criticidad_paso,
+                ingredientes_faltantes=e.ingredientes.faltantes,
+            )
+        except Exception:
+            pass
     return {"estado": e, "evento": ""}
 
 
@@ -207,6 +216,9 @@ def plan_provisional(state: dict[str, Any]) -> dict[str, Any]:
         e.plan_actual.receta_nombre = out.get("receta_nombre") or e.servicio.plato_deseado
         e.plan_actual.complejidad_global = out.get("complejidad_global")
         e.plan_actual.estrategia_ejecucion = out.get("estrategia_ejecucion")
+        esp = out.get("ingredientes_esperados") or out.get("esperados")
+        if esp:
+            e.ingredientes.esperados = esp  # lista informativa con cantidades (no bloquea el flujo)
         pasos_obj = []
         for i, p in enumerate(pasos):
             try:

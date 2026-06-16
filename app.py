@@ -153,10 +153,33 @@ class _Lector:
             return _SIN_ENTRADA
 
 
-def interactivo() -> None:
+def _cargar_memoria(cg: ChefGraph, memory_path: str | None) -> dict:
+    """Carga la memoria persistida (si hay ruta) y la aplica como defaults al estado de la sesion."""
+    if not memory_path:
+        return {}
+    from chefgraph import memory_store
+
+    mem = memory_store.cargar(memory_path)
+    cg.estado = memory_store.aplicar(cg.estado, mem)
+    if memory_store.aplicado_algo(mem):
+        print("🧠 Te recuerdo de antes (perfil y cocina precargados).\n")
+    return mem
+
+
+def _guardar_memoria(cg: ChefGraph, memory_path: str | None, mem: dict) -> None:
+    if not memory_path:
+        return
+    from chefgraph import memory_store
+
+    memory_store.guardar(memory_path, memory_store.extraer(cg.estado, mem))
+    print("🧠 Memoria guardada para la próxima vez.")
+
+
+def interactivo(memory_path: str | None = None) -> None:
     """Nivel 1: input con timeout. Si el usuario calla en un paso critico, el timeout
     salta y se inyecta un evento de silencio -> check-in."""
     cg = ChefGraph()
+    mem = _cargar_memoria(cg, memory_path)
     print(f"[ChefGraph — Nivel 1 (input con timeout) · proveedor: {obtener_cliente().provider} · comandos: 'salir' 'estado' 'demo']\n")
     print(f"🍳 {WELCOME}\n")
     lector = _Lector()
@@ -179,10 +202,12 @@ def interactivo() -> None:
             print(f"🍳 (check-in tras {ventana}s de silencio): {cg.turno(EVENTO_SILENCIO)}\n")
             continue
         if msg is None:
+            _guardar_memoria(cg, memory_path, mem)
             break
         msg = msg.strip()
         disparos = 0  # actividad real del usuario: reinicia el freno
         if msg.lower() in ("salir", "exit", "quit"):
+            _guardar_memoria(cg, memory_path, mem)
             break
         if msg.lower() in ("demo", "/demo"):
             paso_vigilado = None
@@ -196,10 +221,11 @@ def interactivo() -> None:
         print(f"🍳 ({cg.estado.fase_actual}): {cg.turno(msg)}\n")
 
 
-def interactivo_reloj() -> None:
+def interactivo_reloj(memory_path: str | None = None) -> None:
     """Nivel 2: reloj de fondo. Un hilo vigila el silencio y hace check-ins por su cuenta
     mientras tu escribes normalmente."""
     cg = ChefGraph()
+    mem = _cargar_memoria(cg, memory_path)
     print(f"[ChefGraph — Nivel 2 (reloj de fondo) · proveedor: {obtener_cliente().provider} · comandos: 'salir' 'estado' 'demo']\n")
     print(f"🍳 {WELCOME}\n")
 
@@ -231,6 +257,7 @@ def interactivo_reloj() -> None:
             reloj.actividad()
     finally:
         reloj.detener()
+        _guardar_memoria(cg, memory_path, mem)
 
 
 def main() -> None:
@@ -239,15 +266,16 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="vuelca el JSON vivo final")
     ap.add_argument("--mock", action="store_true", help="fuerza el backend sin clave")
     ap.add_argument("--reloj", action="store_true", help="interactivo con reloj de fondo (Nivel 2)")
+    ap.add_argument("--memory-path", help="memoria persistida entre sesiones (JSON local; p. ej. data/memory.local.json)")
     args = ap.parse_args()
     if args.mock:
         os.environ["LLM_PROVIDER"] = "mock"
     if args.scenario:
         ejecutar_escenario(args.scenario, args.json)
     elif args.reloj:
-        interactivo_reloj()
+        interactivo_reloj(args.memory_path)
     else:
-        interactivo()
+        interactivo(args.memory_path)
 
 
 if __name__ == "__main__":

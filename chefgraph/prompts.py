@@ -43,7 +43,9 @@ check_in_segundos (entero), requiere_intervencion_activa (bool), requiere_confir
 punto_no_retorno (bool), requiere {fuente_calor: string|null, utensilios: [string]},
 puede_hacerse_en_paralelo (bool), riesgos [string], indicadores_exito [string].
 Adapta el plan al nivel del usuario y al equipamiento disponible. Maximo ~8 pasos.
-Devuelve SOLO JSON: {"receta_nombre":"...","complejidad_global":"...","estrategia_ejecucion":"...","pasos":[ ... ]}"""
+Incluye TAMBIEN `ingredientes_esperados`: la lista de ingredientes que la receta necesita idealmente,
+cada uno {nombre, cantidad, unidad, esencial (bool)} (es informativo para la lista de la compra; minuscula y singular).
+Devuelve SOLO JSON: {"receta_nombre":"...","complejidad_global":"...","estrategia_ejecucion":"...","pasos":[ ... ],"ingredientes_esperados":[ ... ]}"""
 
 PROMPT_CONVERSACION = """Eres ChefGraph, un chef asistente experto, cálido y cercano que ACOMPAÑA al
 usuario por 3 fases: PLANIFICACIÓN (qué cocinar y si es viable), COMPRAS (mercado, si falta algo) y

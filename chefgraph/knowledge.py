@@ -120,3 +120,70 @@ def recuperar_contexto(
     if not lineas:
         return ""
     return "Hechos recuperados de la base de conocimiento:\n" + "\n".join(lineas)
+
+
+# --- Recuperacion ESTRUCTURADA con scoring y fuentes (idea de YesChef) ---------
+
+def _puntuar(terminos: set[str], candidato: dict[str, Any], pesos: dict[str, int]) -> int:
+    """Suma de pesos por campo cuyo texto coincide con algun termino de la consulta."""
+    total = 0
+    for campo, peso in pesos.items():
+        valor = candidato.get(campo)
+        textos = valor if isinstance(valor, list) else [valor]
+        for t in textos:
+            if not isinstance(t, str):
+                continue
+            n = _norm(t)
+            palabras = set(n.split())
+            if any(q in n or q in palabras for q in terminos):
+                total += peso
+                break  # cada campo cuenta una vez
+    return total
+
+
+def recuperar_estructurado(
+    *,
+    plato: Optional[str] = None,
+    mensaje: Optional[str] = None,
+    tecnica: Optional[str] = None,
+    nivel: Optional[str] = None,
+    criticidad: Optional[str] = None,
+    ingredientes_faltantes: Optional[list[str]] = None,
+    top_k: int = 3,
+) -> dict[str, Any]:
+    """RAG estructurado por turno: puntua data/*.json por varios campos (pesos), devuelve el top-K por
+    categoria y las FUENTES que aportaron, para trazabilidad. Determinista, sin LLM. Se materializa en
+    `state.retrieval_context` una vez por turno (idea de la version YesChef de Pablo)."""
+    terminos: set[str] = set()
+    for s in (plato, mensaje, tecnica):
+        if s:
+            terminos |= {w for w in _norm(s).split() if len(w) > 2}
+    for ing in ingredientes_faltantes or []:
+        terminos |= {w for w in _norm(ing).split() if len(w) > 2}
+
+    def _rank(archivo: str, pesos: dict[str, int], proyec: list[str]) -> list[dict[str, Any]]:
+        if not terminos:
+            return []
+        puntuados = []
+        for c in _cargar(archivo):
+            sc = _puntuar(terminos, c, pesos)
+            if sc > 0:
+                item = {k: c.get(k) for k in proyec if k in c}
+                item["_score"] = sc
+                puntuados.append(item)
+        puntuados.sort(key=lambda x: (-x["_score"], str(next((x.get(p) for p in proyec if x.get(p)), ""))))
+        return puntuados[:top_k]
+
+    tecnicas = _rank("techniques.json", {"tecnica": 4, "alias": 4, "riesgos": 2, "indicadores_exito": 1},
+                     ["tecnica", "criticidad", "check_in_segundos", "riesgos"])
+    sustituciones = _rank("substitutions.json", {"ingrediente": 4, "alias": 4, "rol": 2},
+                          ["ingrediente", "rol", "sustitutos", "sustituible"])
+    equipo = _rank("equipment_rules.json", {"plato_tipo": 4, "alias": 4, "requerimientos": 2},
+                   ["plato_tipo", "requerimientos", "riesgo_escala", "alternativas"])
+
+    sources = [a for a, items in (("techniques.json", tecnicas), ("substitutions.json", sustituciones),
+                                  ("equipment_rules.json", equipo)) if items]
+    filtros = {k: v for k, v in {"plato": plato, "tecnica_o_mensaje": tecnica or mensaje,
+                                 "nivel": nivel, "criticidad": criticidad}.items() if v}
+    return {"filtros": filtros, "tecnicas": tecnicas, "sustituciones": sustituciones,
+            "equipo": equipo, "sources": sources}

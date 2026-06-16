@@ -48,7 +48,8 @@ pip install -r requirements.txt
 python app.py                    # interactivo (Nivel 1: silencio dirigido por input-timeout)
 python app.py --reloj            # interactivo (Nivel 2: reloj de fondo que hace check-ins solo)
 python app.py --scenario caso1   # Caso 1 con guion de principio a fin
-uvicorn server:app               # Nivel 3: servidor web en tiempo real -> http://127.0.0.1:8000
+uvicorn server:app               # Nivel 3: web en tiempo real (plan vivo + check-ins) -> http://127.0.0.1:8000
+streamlit run ui.py              # UI visual del plan vivo (dashboard)              -> http://localhost:8501
 ```
 
 ### Modos en tiempo real (silencio wall-clock)
@@ -62,6 +63,17 @@ con tres drivers que comparten el mismo núcleo (un "evento de silencio" enrutad
 - **Nivel 3** — `uvicorn server:app`: servidor web (WebSocket) que **empuja** el check-in al navegador en tiempo real. La **voz** es la misma arquitectura sustituyendo el texto por audio + detección de actividad de voz (VAD).
 
 Detalle en la capacidad `wall-clock-silence` (`sdd-plus/specs/capabilities/`).
+
+### Ver el plan vivo (interfaces visuales)
+
+El plan vivo (fases, pasos, ingredientes, sustituciones) es **observable**: dos caras del mismo motor
+`ChefGraph`, que leen el mismo `snapshot_ui()` del estado, así que muestran exactamente lo mismo.
+
+- **Web en tiempo real** — `uvicorn server:app` (o `run_server.bat` / `run_server.command`) → http://127.0.0.1:8000.
+  Chat + barra lateral del plan vivo, y **empuja** el check-in por silencio. Escribe `demo` para verlo en ~5 s.
+- **UI visual (Streamlit)** — `streamlit run ui.py` (o `run_ui.bat` / `run_ui.command`) → http://localhost:8501.
+  Vista "dashboard" del plan: fase y qué hacer ahora, usuario, pasos con criticidad e ingredientes con sustituciones.
+  Pega tu clave en la barra lateral o usa `.env`; sin clave funciona en modo demo (mock).
 
 ### Configuración (`.env`)
 
@@ -89,7 +101,7 @@ Si `LLM_PROVIDER` indica un proveedor real pero no se encuentra ninguna clave, C
 | LangGraph, ≥4 nodos, ≥1 arista condicional | `chefgraph/graph.py` |
 | **Enrutamiento inferido por el LLM** (no un `if` clásico) | `chefgraph/routers.py` — routers de pre-cocina + cocina-activa |
 | RAG sobre una fuente externa (JSON/BD mock) | `data/*.json` + helpers de recuperación de `chefgraph/tools.py` |
-| Memoria conversacional + estado estructurado | `chefgraph/state.py` — `messages` + plan vivo + `change_log`/`cooking_log` |
+| Memoria conversacional + estado estructurado | `chefgraph/state.py` — `messages` + plan vivo + `change_log`/`cooking_log` · **memoria entre sesiones** en `chefgraph/memory_store.py` |
 | Genera y actualiza JSON estructurado | el plan vivo, versionado en cada cambio |
 | Handoff del delantal; pre-cocción frente a cocción activa | `chefgraph/nodes.py` (handoff) + cambio de modelo |
 | Robusto ante entradas inesperadas | `_parsear_json()` + fallback a mock + fallbacks de los routers |
@@ -106,6 +118,10 @@ Chefgraph/
 ├── PROJECT_CONTEXT.md          # qué es ChefGraph y por qué (ancla de SDD)
 ├── requirements.txt
 ├── app.py                      # punto de entrada de la demo por CLI
+├── server.py                   # Nivel 3: web en tiempo real (WebSocket) — plan vivo + check-ins
+├── ui.py                       # UI visual del plan vivo (Streamlit)
+├── web/index.html              # página de la web en tiempo real (chat + barra lateral del plan)
+├── run_server.* / run_ui.*     # lanzadores (Mac .command / Windows .bat)
 ├── chefgraph/                  # el paquete: estado, grafo, nodos, routers, prompts, tools, ...
 ├── data/                       # base de conocimiento JSON (la fuente del RAG)
 ├── tests/                      # escenarios de pytest

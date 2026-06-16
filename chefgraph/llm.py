@@ -27,6 +27,8 @@ class ClienteLLM:
     def __init__(self) -> None:
         self.provider = self._resolver_provider()
         self._cache: dict[tuple[str, bool], object] = {}
+        # Procedencia de la ultima llamada (idea de YesChef): "mock", "llm_<modelo>" o "fallback_<Excp>".
+        self.ultimo_modo: str = "init"
 
     @staticmethod
     def _resolver_provider() -> str:
@@ -76,12 +78,16 @@ class ClienteLLM:
     ) -> str:
         """Devuelve la respuesta del LLM como texto. `tag` guia al backend mock."""
         if self.provider == "mock":
+            self.ultimo_modo = "mock"
             return _mock_responder(tag, system, user)
-        cliente = self._cliente_real(self._modelo(modo), json_mode)
+        modelo = self._modelo(modo)
+        cliente = self._cliente_real(modelo, json_mode)
         try:
             resp = cliente.invoke([("system", system), ("human", user)])
+            self.ultimo_modo = f"llm_{modelo}"
             return resp.content if isinstance(resp.content, str) else str(resp.content)
         except Exception as e:  # robustez: nunca tumbar el grafo por un fallo de red/API
+            self.ultimo_modo = f"fallback_{type(e).__name__}"
             print(f"[ChefGraph] fallo de LLM ({type(e).__name__}); respuesta de respaldo mock.")
             return _mock_responder(tag, system, user)
 
@@ -100,7 +106,9 @@ _PLAN_MOCK = (
     '"indicadores_exito":["dorado uniforme"]},'
     '{"id":3,"nombre":"Emplatar","descripcion":"Servir y decorar.",'
     '"criticidad":"baja","atencion":"baja","check_in_segundos":300,'
-    '"riesgos":[],"indicadores_exito":["buena presentacion"]}]}'
+    '"riesgos":[],"indicadores_exito":["buena presentacion"]}],'
+    '"ingredientes_esperados":[{"nombre":"ingrediente principal","cantidad":"200","unidad":"g","esencial":true},'
+    '{"nombre":"sal","cantidad":"al gusto","unidad":"","esencial":false}]}'
 )
 
 
@@ -142,3 +150,13 @@ def obtener_cliente() -> ClienteLLM:
     if _cliente_singleton is None:
         _cliente_singleton = ClienteLLM()
     return _cliente_singleton
+
+
+def reiniciar_cliente() -> None:
+    """Olvida el cliente cacheado para que el proximo `obtener_cliente()` relea el entorno.
+
+    Lo usa la UI web (Streamlit) cuando el usuario introduce o cambia su clave/proveedor en caliente:
+    al limpiar el singleton, el siguiente turno vuelve a resolver `LLM_PROVIDER` / `OPENAI_API_KEY`.
+    """
+    global _cliente_singleton
+    _cliente_singleton = None

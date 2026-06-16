@@ -12,6 +12,10 @@ en dos pasos: **primero el proceso (Drydock), luego la demo.**
 > en Claude Code con el repo abierto — te da el tour de Drydock, configura tu clave y deja la demo viva
 > en su propia ventana (sin que se caiga la conexión).
 
+> 🆕 **Novedad (post-entrega):** seguimos puliendo después de entregar. La web en tiempo real ahora
+> muestra el **plan vivo** en una barra lateral, y añadimos una **UI visual** del plan (Streamlit,
+> `run_ui`). El prompt que te enviamos **sigue funcionando igual** — esto solo añade.
+
 ---
 
 ## 1) Drydock primero — ábrelo en Claude Code (≈5 min) ⭐
@@ -61,10 +65,11 @@ ACTIVE_COOKING_MODEL=gpt-4o
 | Quiero… | Comando |
 | --- | --- |
 | **Hablar con él** (conversación libre) | `python app.py` — p. ej. *"quiero risotto para 6, soy principiante"*, o *"dame 5 platos italianos fáciles"* |
-| **Tiempo real (web)** | doble clic en **`run_server.bat`** (o `uvicorn server:app`) → http://127.0.0.1:8000 · escribe **`demo`** para ver el check-in automático por silencio en ~5s |
+| **Tiempo real (web)** | doble clic en **`run_server.bat`** (o `uvicorn server:app`) → http://127.0.0.1:8000 · ahora con **barra lateral del plan vivo** · escribe **`demo`** para ver el check-in automático por silencio en ~5s |
+| **Ver el plan vivo (UI visual)** 🆕 | doble clic en **`run_ui.bat`** (o `streamlit run ui.py`) → http://localhost:8501 · barra lateral con fase, pasos e ingredientes (pega tu clave o usa `.env`) |
 | **Casos de principio a fin** | `python app.py --scenario caso1` (`caso1`..`caso5`, o `qa`) |
 | **Notebook** | abre `demo.ipynb` → *Ejecutar todo* |
-| **Tests** | `python -m pytest -q` (28, corren en mock, sin clave) |
+| **Tests** | `python -m pytest -q` (40, corren en mock, sin clave) |
 
 ---
 
@@ -75,7 +80,7 @@ ACTIVE_COOKING_MODEL=gpt-4o
 | LangGraph con ≥4 nodos y ≥1 arista condicional | `chefgraph/graph.py` (**19 nodos, 34 aristas condicionales**) |
 | **Routing inferido por LLM** | `chefgraph/routers.py` (router pre-cocina y cocina-activa) |
 | RAG sobre fuente externa | `data/*.json` + `chefgraph/knowledge.py` |
-| Memoria conversacional | `chefgraph/state.py` (`messages` + `plan_actual` + `change_log`/`cooking_log`) |
+| Memoria conversacional | `chefgraph/state.py` (`messages` + `plan_actual` + `change_log`/`cooking_log`) **+ memoria ENTRE sesiones** (`chefgraph/memory_store.py`) |
 | Conversación de prueba completa | [`examples/`](examples/) (5 transcripciones reales con gpt-5.5) |
-| Robustez | corre con o sin clave; validadores tolerantes; 28 tests |
+| Robustez | corre con o sin clave; validadores tolerantes; 40 tests |
 | **SDD (puntúa positivamente)** | todo lo de la sección 1 |

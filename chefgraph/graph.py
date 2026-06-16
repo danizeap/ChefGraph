@@ -126,6 +126,68 @@ class ChefGraph:
                 "paso_id": e.estado_cocina.paso_actual_id,
             }
 
+    def snapshot_ui(self) -> dict[str, Any]:
+        """Vista JSON-serializable del estado vivo para la UI web (lectura ATOMICA bajo lock).
+
+        Permite que el navegador pinte el plan vivo (fase, usuario, pasos, ingredientes,
+        sustituciones) en paralelo al chat, sin exponer el modelo Pydantic ni romper si el
+        reloj de fondo esta mutando el estado a la vez.
+        """
+        with self._lock:
+            e = self.estado
+            return {
+                "fase": e.fase_actual,
+                "ruta": {
+                    "nodo": e.runtime.ruta_nodo,
+                    "modo": e.runtime.ruta_modo,
+                    "razon": e.runtime.ruta_razon,
+                },
+                "retrieval": {
+                    "sources": list((e.retrieval_context or {}).get("sources", [])),
+                    "filtros": dict((e.retrieval_context or {}).get("filtros", {})),
+                },
+                "usuario": {
+                    "nivel": e.usuario.nivel_cocina,
+                    "rol": e.usuario.rol_agente,
+                    "estres": e.usuario.estado_actual.estres,
+                    "manos_ocupadas": e.usuario.estado_actual.manos_ocupadas,
+                    "respuestas_cortas": e.usuario.estado_actual.prefiere_respuestas_cortas,
+                },
+                "servicio": {
+                    "plato": e.servicio.plato_deseado,
+                    "personas": e.servicio.personas,
+                    "tiempo": e.servicio.tiempo_disponible_min,
+                    "restricciones": list(e.servicio.restricciones),
+                },
+                "plan": {
+                    "receta": e.plan_actual.receta_nombre,
+                    "complejidad": e.plan_actual.complejidad_global,
+                    "paso_actual": e.estado_cocina.paso_actual_id,
+                    "pasos": [
+                        {
+                            "id": p.id,
+                            "nombre": p.nombre,
+                            "estado": p.estado,
+                            "criticidad": p.criticidad,
+                            "tiempo": p.tiempo_estimado_min,
+                        }
+                        for p in e.plan_actual.pasos
+                    ],
+                },
+                "ingredientes": {
+                    "en_casa": list(e.ingredientes.en_casa),
+                    "faltantes": list(e.ingredientes.faltantes),
+                    "confirmados": list(e.ingredientes.confirmados_finales),
+                    "esperados": [dict(x) for x in e.ingredientes.esperados],
+                },
+                "mercado": {
+                    "comprado": list(e.mercado.comprado),
+                    "sustituciones": [
+                        {"de": s.get("de"), "a": s.get("a")} for s in e.mercado.sustituciones
+                    ],
+                },
+            }
+
     def iniciar_demo_cocina(self) -> str:
         """Atajo de demo: deja la sesion en cocina activa, en un paso CRITICO con ventana corta,
         para ver el check-in automatico por silencio en ~5s sin pasar por toda la planificacion."""

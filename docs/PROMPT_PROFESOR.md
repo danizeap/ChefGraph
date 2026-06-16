@@ -35,3 +35,8 @@ Hola Claude. Estoy evaluando este proyecto (ChefGraph). Quiero verlo funcionando
 
 > El servidor corre en su propia ventana de Terminal (no dentro de Claude Code), por eso **no se cae la
 > conexión**. Para pararlo, cierra esa ventana.
+
+> 🆕 **Opcional — UI visual del plan (Streamlit):** además del servidor del paso 4, hay una vista
+> "dashboard" del plan vivo: `streamlit run ui.py` → http://localhost:8501 (o `run_ui.command` en Mac /
+> `run_ui.bat` en Windows). Muestra fase, pasos e ingredientes en una barra lateral. Pega tu clave en la
+> barra lateral o usa el mismo `.env`. No reemplaza la web del paso 4: es una cara distinta del mismo motor.
